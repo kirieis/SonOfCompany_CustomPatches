@@ -18,14 +18,13 @@ namespace SonOfCompany_CustomPatches.Items
         private static bool _registered = false;
 
         // =====================================================================
-        // FIX #1: TextPostProcess Prefix — đảm bảo itemSalesPercentages LUÔN đủ
-        // dài NGAY TRƯỚC khi Terminal render store. Đây là root-fix cho lỗi
-        // [buyableItemsList] không hiển thị dù bất kỳ mod nào thay đổi list sau
-        // Terminal.Start (LethalMoonUnlocks, v.v.)
+        // FIX #1a: LoadNewNode Prefix — patch PUBLIC method gọi TextPostProcess.
+        // Đảm bảo itemSalesPercentages đủ dài TRƯỚC khi terminal render store.
+        // LoadNewNode là public nên Harmony patch hoạt động ổn định hơn.
         // =====================================================================
-        [HarmonyPatch(typeof(Terminal), "TextPostProcess")]
+        [HarmonyPatch(typeof(Terminal), "LoadNewNode")]
         [HarmonyPrefix]
-        private static void TextPostProcess_EnsureSalesArray(Terminal __instance)
+        private static void LoadNewNode_EnsureSalesArray(Terminal __instance, TerminalNode node)
         {
             try
             {
@@ -33,8 +32,16 @@ namespace SonOfCompany_CustomPatches.Items
                 int itemCount = __instance.buyableItemsList.Length;
                 int vehicleCount = __instance.buyableVehicles != null ? __instance.buyableVehicles.Length : 0;
                 int needed = itemCount + vehicleCount;
+                int currentLen = __instance.itemSalesPercentages != null ? __instance.itemSalesPercentages.Length : 0;
 
-                if (__instance.itemSalesPercentages == null || __instance.itemSalesPercentages.Length < needed)
+                // Log diagnostic mỗi khi LoadNewNode chạy để trace vấn đề
+                bool hasStoreText = node != null && node.displayText != null && node.displayText.Contains("[buyableItemsList]");
+                if (hasStoreText)
+                {
+                    CustomPatchesPlugin.Log.LogInfo($"[ItemRegistry] LoadNewNode STORE PAGE: items={itemCount}, vehicles={vehicleCount}, needed={needed}, salesLen={currentLen}");
+                }
+
+                if (__instance.itemSalesPercentages == null || currentLen < needed)
                 {
                     int[] newArr = new int[needed];
                     for (int i = 0; i < needed; i++)
@@ -44,12 +51,102 @@ namespace SonOfCompany_CustomPatches.Items
                             : 100;
                     }
                     __instance.itemSalesPercentages = newArr;
-                    CustomPatchesPlugin.Log.LogInfo($"[ItemRegistry] TextPostProcess: resized itemSalesPercentages to {needed} slots (items={itemCount}, vehicles={vehicleCount}).");
+                    CustomPatchesPlugin.Log.LogInfo($"[ItemRegistry] LoadNewNode: resized itemSalesPercentages {currentLen} → {needed} (items={itemCount}, vehicles={vehicleCount}).");
                 }
             }
             catch (Exception ex)
             {
-                CustomPatchesPlugin.Log.LogWarning($"[ItemRegistry] TextPostProcess_EnsureSalesArray error: {ex.Message}");
+                CustomPatchesPlugin.Log.LogWarning($"[ItemRegistry] LoadNewNode_EnsureSalesArray error: {ex.Message}");
+            }
+        }
+
+        [HarmonyPatch(typeof(Terminal), "LoadNewNode")]
+        [HarmonyPostfix]
+        private static void LoadNewNode_FixStoreDisplay(Terminal __instance, TerminalNode node)
+        {
+            try
+            {
+                if (__instance == null || __instance.currentText == null) return;
+                if (!__instance.currentText.Contains("[buyableItemsList]")) return;
+
+                var sb = new System.Text.StringBuilder();
+                if (__instance.buyableItemsList == null || __instance.buyableItemsList.Length == 0)
+                {
+                    sb.AppendLine("[No items available]");
+                }
+                else
+                {
+                    for (int i = 0; i < __instance.buyableItemsList.Length; i++)
+                    {
+                        var item = __instance.buyableItemsList[i];
+                        if (item == null) continue;
+                        int sale = (__instance.itemSalesPercentages != null && i < __instance.itemSalesPercentages.Length)
+                            ? __instance.itemSalesPercentages[i]
+                            : 100;
+                        int finalPrice = Mathf.RoundToInt(item.creditsWorth * (sale / 100f));
+                        if (sale != 100)
+                        {
+                            sb.AppendLine($"* {item.itemName}  //  Price: ${finalPrice}   ({100 - sale}% OFF!)");
+                        }
+                        else
+                        {
+                            sb.AppendLine($"* {item.itemName}  //  Price: ${finalPrice}");
+                        }
+                    }
+                }
+
+                __instance.currentText = __instance.currentText.Replace("[buyableItemsList]", sb.ToString().TrimEnd());
+                if (__instance.screenText != null)
+                {
+                    __instance.screenText.text = __instance.currentText;
+                }
+                CustomPatchesPlugin.Log.LogInfo("[ItemRegistry] LoadNewNode_FixStoreDisplay: manually substituted [buyableItemsList].");
+            }
+            catch (Exception ex)
+            {
+                CustomPatchesPlugin.Log.LogWarning($"[ItemRegistry] LoadNewNode_FixStoreDisplay error: {ex.Message}");
+            }
+        }
+
+        // =====================================================================
+        // FIX #1b: TextPostProcess patch với HarmonyTargetMethod để patch private method
+        // =====================================================================
+        [HarmonyPatch]
+        private static class TextPostProcess_Patch
+        {
+            [HarmonyTargetMethod]
+            private static System.Reflection.MethodBase TargetMethod()
+            {
+                return AccessTools.Method(typeof(Terminal), "TextPostProcess");
+            }
+
+            [HarmonyPrefix]
+            private static void Prefix(Terminal __instance)
+            {
+                try
+                {
+                    if (__instance == null || __instance.buyableItemsList == null) return;
+                    int itemCount = __instance.buyableItemsList.Length;
+                    int vehicleCount = __instance.buyableVehicles != null ? __instance.buyableVehicles.Length : 0;
+                    int needed = itemCount + vehicleCount;
+
+                    if (__instance.itemSalesPercentages == null || __instance.itemSalesPercentages.Length < needed)
+                    {
+                        int[] newArr = new int[needed];
+                        for (int i = 0; i < needed; i++)
+                        {
+                            newArr[i] = (__instance.itemSalesPercentages != null && i < __instance.itemSalesPercentages.Length)
+                                ? __instance.itemSalesPercentages[i]
+                                : 100;
+                        }
+                        __instance.itemSalesPercentages = newArr;
+                        CustomPatchesPlugin.Log.LogInfo($"[ItemRegistry] TextPostProcess: resized itemSalesPercentages to {needed} (items={itemCount}, vehicles={vehicleCount}).");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    CustomPatchesPlugin.Log.LogWarning($"[ItemRegistry] TextPostProcess Prefix error: {ex.Message}");
+                }
             }
         }
 
