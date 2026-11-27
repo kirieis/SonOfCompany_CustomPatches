@@ -100,16 +100,7 @@ namespace SonOfCompany_CustomPatches.Items
                     execBullet.name = "ExecutionBulletItem";
                     execBullet.itemName = "Execution Bullet";
                     execBullet.creditsWorth = 9999;
-
-                    if (execBullet.spawnPrefab != null)
-                    {
-                        execBullet.spawnPrefab = UnityEngine.Object.Instantiate(execBullet.spawnPrefab);
-                        execBullet.spawnPrefab.name = "ExecutionBullet";
-                        if (execBullet.spawnPrefab.GetComponent<ExecutionBulletTag>() == null)
-                        {
-                            execBullet.spawnPrefab.AddComponent<ExecutionBulletTag>();
-                        }
-                    }
+                    execBullet.isScrap = false;
 
                     ExecutionBulletItemRef = execBullet;
                     buyables.Add(execBullet);
@@ -379,6 +370,13 @@ namespace SonOfCompany_CustomPatches.Items
 
                             CompatibleNoun newCn = new CompatibleNoun(newNoun, resultCopy);
                             nounsList.Add(newCn);
+
+                            var kwList = new List<TerminalKeyword>(terminal.terminalNodes.allKeywords);
+                            if (!kwList.Exists(k => k != null && k.word == alias))
+                            {
+                                kwList.Add(newNoun);
+                                terminal.terminalNodes.allKeywords = kwList.ToArray();
+                            }
                         }
                     }
                 }
@@ -406,6 +404,13 @@ namespace SonOfCompany_CustomPatches.Items
 
                             CompatibleNoun newCn = new CompatibleNoun(newNoun, resultCopy);
                             nounsList.Add(newCn);
+
+                            var kwList = new List<TerminalKeyword>(terminal.terminalNodes.allKeywords);
+                            if (!kwList.Exists(k => k != null && k.word == alias))
+                            {
+                                kwList.Add(newNoun);
+                                terminal.terminalNodes.allKeywords = kwList.ToArray();
+                            }
                         }
                     }
                 }
