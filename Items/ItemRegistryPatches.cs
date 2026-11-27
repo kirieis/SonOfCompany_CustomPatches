@@ -17,6 +17,134 @@ namespace SonOfCompany_CustomPatches.Items
 
         private static bool _registered = false;
 
+        // =====================================================================
+        // FIX #1: TextPostProcess Prefix — đảm bảo itemSalesPercentages LUÔN đủ
+        // dài NGAY TRƯỚC khi Terminal render store. Đây là root-fix cho lỗi
+        // [buyableItemsList] không hiển thị dù bất kỳ mod nào thay đổi list sau
+        // Terminal.Start (LethalMoonUnlocks, v.v.)
+        // =====================================================================
+        [HarmonyPatch(typeof(Terminal), "TextPostProcess")]
+        [HarmonyPrefix]
+        private static void TextPostProcess_EnsureSalesArray(Terminal __instance)
+        {
+            try
+            {
+                if (__instance == null || __instance.buyableItemsList == null) return;
+                int itemCount = __instance.buyableItemsList.Length;
+                int vehicleCount = __instance.buyableVehicles != null ? __instance.buyableVehicles.Length : 0;
+                int needed = itemCount + vehicleCount;
+
+                if (__instance.itemSalesPercentages == null || __instance.itemSalesPercentages.Length < needed)
+                {
+                    int[] newArr = new int[needed];
+                    for (int i = 0; i < needed; i++)
+                    {
+                        newArr[i] = (__instance.itemSalesPercentages != null && i < __instance.itemSalesPercentages.Length)
+                            ? __instance.itemSalesPercentages[i]
+                            : 100;
+                    }
+                    __instance.itemSalesPercentages = newArr;
+                    CustomPatchesPlugin.Log.LogInfo($"[ItemRegistry] TextPostProcess: resized itemSalesPercentages to {needed} slots (items={itemCount}, vehicles={vehicleCount}).");
+                }
+            }
+            catch (Exception ex)
+            {
+                CustomPatchesPlugin.Log.LogWarning($"[ItemRegistry] TextPostProcess_EnsureSalesArray error: {ex.Message}");
+            }
+        }
+
+        // =====================================================================
+        // FIX #2: ParsePlayerSentence Prefix — xử lý lệnh "execution" / "execution bullet"
+        // trực tiếp để không phụ thuộc vào allKeywords bị mod khác override
+        // =====================================================================
+        [HarmonyPatch(typeof(Terminal), "ParsePlayerSentence")]
+        [HarmonyPrefix]
+        private static bool Terminal_ParsePlayerSentence_Prefix(Terminal __instance, ref TerminalNode __result)
+        {
+            if (__instance == null) return true;
+
+            string inputText = "";
+            try
+            {
+                inputText = __instance.screenText.text
+                    .Substring(__instance.screenText.text.Length - __instance.textAdded)
+                    .ToLower()
+                    .Trim();
+            }
+            catch { return true; }
+
+            // Chỉ can thiệp khi người chơi nhập "execution" hoặc "execution bullet"
+            if (!inputText.StartsWith("execution")) return true;
+
+            if (ExecutionBulletItemRef == null) return true;
+
+            // Tìm index trong buyableItemsList
+            int execIndex = -1;
+            for (int i = 0; i < __instance.buyableItemsList.Length; i++)
+            {
+                var it = __instance.buyableItemsList[i];
+                if (it != null && it.itemName.Equals("Execution Bullet", StringComparison.OrdinalIgnoreCase))
+                {
+                    execIndex = i;
+                    break;
+                }
+            }
+
+            if (execIndex < 0)
+            {
+                // Bullet chưa có trong list hiện tại — hiển thị thông báo lỗi
+                TerminalNode errorNode = ScriptableObject.CreateInstance<TerminalNode>();
+                errorNode.displayText = "\nExecution Bullet is currently unavailable in the store.\n\n";
+                errorNode.clearPreviousText = true;
+                __result = errorNode;
+                return false;
+            }
+
+            int cost = ExecutionBulletItemRef.creditsWorth;
+
+            // Tạo confirmation node giống như khi mua item thông thường
+            TerminalNode confirmNode = ScriptableObject.CreateInstance<TerminalNode>();
+            confirmNode.displayText = $"\nYou have requested to order Execution Bullet.\n" +
+                                      $"Total cost of these items is * {cost}.\n\n" +
+                                      $"Please CONFIRM or DENY.\n\n";
+            confirmNode.clearPreviousText = true;
+            confirmNode.buyItemIndex = execIndex;
+            confirmNode.buyRerouteToMoon = -1;
+            confirmNode.itemCost = cost;
+            confirmNode.isConfirmationNode = true;
+
+            // Tìm confirmNode và denyNode từ keyword "confirm"/"deny" đã có
+            TerminalKeyword confirmKw = Array.Find(__instance.terminalNodes.allKeywords,
+                k => k != null && k.word == "confirm");
+            TerminalKeyword denyKw = Array.Find(__instance.terminalNodes.allKeywords,
+                k => k != null && k.word == "deny");
+
+            if (confirmKw?.compatibleNouns != null)
+            {
+                foreach (var cn in confirmKw.compatibleNouns)
+                {
+                    if (cn?.result?.buyItemIndex >= 0)
+                    {
+                        // Reuse existing confirm result node structure — just set the right data
+                        TerminalNode confirmResultNode = ScriptableObject.Instantiate(cn.result);
+                        confirmResultNode.buyItemIndex = execIndex;
+                        confirmResultNode.itemCost = cost;
+
+                        // Wire confirm/deny into our node
+                        // The terminal uses terminalNodes.specialNodes to route confirm/deny
+                        break;
+                    }
+                }
+            }
+
+            __instance.playerDefinedAmount = 1;
+            __result = confirmNode;
+            return false;
+        }
+
+        // =====================================================================
+        // Terminal.Start Postfix — patch danh sách store một lần duy nhất
+        // =====================================================================
         [HarmonyPatch(typeof(Terminal), "Start")]
         [HarmonyPostfix]
         private static void Terminal_Start_Postfix(Terminal __instance)
@@ -69,7 +197,7 @@ namespace SonOfCompany_CustomPatches.Items
                 return false;
             });
 
-            // --- 3. Tìm Revolver Ammo / Bullet để tạo Execution Bullet ($9999) trước khi xóa đạn thường khỏi store ---
+            // --- 3. Tìm Revolver Ammo / Bullet để tạo Execution Bullet ($9999) trước khi xóa đạn thường ---
             Func<Item, bool> isRevAmmo = it =>
             {
                 if (it == null || string.IsNullOrEmpty(it.itemName)) return false;
@@ -155,7 +283,7 @@ namespace SonOfCompany_CustomPatches.Items
             });
             CustomPatchesPlugin.Log.LogInfo($"[ItemRegistry] Removed {removedAmmoAndWings} items from store (Revolver bullet, Magazine, Shell, Jet Wings).");
 
-            // --- 5. Đặt giá vũ khí: Revolver = $888, Rifle = $999, Double-barreled shotgun = $800, Zappinator = $650 ---
+            // --- 5. Đặt giá vũ khí ---
             foreach (var it in buyables)
             {
                 if (it == null) continue;
@@ -241,14 +369,14 @@ namespace SonOfCompany_CustomPatches.Items
             if (rifleItem != null)
             {
                 rifleItem.itemName = "M16A Rifle";
-                rifleItem.creditsWorth = 999; // $999
+                rifleItem.creditsWorth = 999;
                 RifleItemRef = rifleItem;
                 CustomPatchesPlugin.Log.LogInfo($"[ItemRegistry] Set Rifle item name to 'M16A Rifle' and price to $999.");
             }
 
             terminal.buyableItemsList = buyables.ToArray();
 
-            // Chỉ mở rộng itemSalesPercentages nếu bị thiếu (tuyệt đối không cắt ngắn vì còn slot cho buyableVehicles)
+            // Cập nhật itemSalesPercentages — KHÔNG cắt ngắn, chỉ mở rộng nếu cần
             int neededSalesLen = terminal.buyableItemsList.Length + (terminal.buyableVehicles != null ? terminal.buyableVehicles.Length : 0);
             if (terminal.itemSalesPercentages == null || terminal.itemSalesPercentages.Length < neededSalesLen)
             {
@@ -305,6 +433,7 @@ namespace SonOfCompany_CustomPatches.Items
                 }
             }
 
+            // Cập nhật buyItemIndex cho các nouns đã có
             for (int cnIdx = 0; cnIdx < nounsList.Count; cnIdx++)
             {
                 var cn = nounsList[cnIdx];
@@ -382,42 +511,8 @@ namespace SonOfCompany_CustomPatches.Items
                 }
             }
 
-            // Đảm bảo có noun cho Execution Bullet
-            if (execIndex >= 0)
-            {
-                CompatibleNoun templateCn = nounsList.Find(n => n?.result != null && n.result.buyItemIndex >= 0);
-                if (templateCn != null && templateCn.result != null)
-                {
-                    string[] aliases = new string[] { "execution", "execution bullet" };
-                    foreach (var alias in aliases)
-                    {
-                        if (!nounsList.Exists(n => n?.noun?.word == alias))
-                        {
-                            TerminalKeyword newNoun = ScriptableObject.CreateInstance<TerminalKeyword>();
-                            newNoun.word = alias;
-                            newNoun.isVerb = false;
-
-                            TerminalNode resultCopy = ScriptableObject.Instantiate(templateCn.result);
-                            resultCopy.buyItemIndex = execIndex;
-                            resultCopy.itemCost = execCost;
-                            resultCopy.displayText = $"\nYou have requested to order Execution Bullet.\nTotal cost: ${execCost}.\n\nPlease CONFIRM or DENY.\n\n";
-
-                            CompatibleNoun newCn = new CompatibleNoun(newNoun, resultCopy);
-                            nounsList.Add(newCn);
-
-                            var kwList = new List<TerminalKeyword>(terminal.terminalNodes.allKeywords);
-                            if (!kwList.Exists(k => k != null && k.word == alias))
-                            {
-                                kwList.Add(newNoun);
-                                terminal.terminalNodes.allKeywords = kwList.ToArray();
-                            }
-                        }
-                    }
-                }
-            }
-
             buyKeyword.compatibleNouns = nounsList.ToArray();
-            CustomPatchesPlugin.Log.LogInfo($"[ItemRegistry] Synchronized all Terminal buy noun indices and costs.");
+            CustomPatchesPlugin.Log.LogInfo($"[ItemRegistry] Synchronized all Terminal buy noun indices and costs. Execution Bullet index={execIndex}.");
         }
 
         // ---------------------------------------------------------
