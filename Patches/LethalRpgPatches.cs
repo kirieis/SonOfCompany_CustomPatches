@@ -423,7 +423,6 @@ namespace SonOfCompany_CustomPatches.Patches
                 if (!__result.Any(u => u != null && u.Type == SharpEyesType))
                 {
                     __result.Add(GetOrCreateSharpEyesDef());
-                    CustomPatchesPlugin.Log.LogInfo("[LethalRPG] Sharp Eyes added to Body tab list.");
                 }
             }
         }

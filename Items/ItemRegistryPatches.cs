@@ -7,6 +7,7 @@ using UnityEngine;
 
 namespace SonOfCompany_CustomPatches.Items
 {
+    [HarmonyPatch]
     public static class ItemRegistryPatches
     {
         public static Item RifleItemRef { get; private set; }
@@ -68,12 +69,27 @@ namespace SonOfCompany_CustomPatches.Items
                 return false;
             });
 
-            // --- 3. Tìm Revolver Ammo để tạo Execution Bullet ($9999) trước khi xóa đạn thường khỏi store ---
-            Item baseRevAmmo = buyables.Find(it => it != null && it.itemName.ToLower().Contains("revolver") && it.itemName.ToLower().Contains("ammo"));
+            // --- 3. Tìm Revolver Ammo / Bullet để tạo Execution Bullet ($9999) trước khi xóa đạn thường khỏi store ---
+            Func<Item, bool> isRevAmmo = it =>
+            {
+                if (it == null || string.IsNullOrEmpty(it.itemName)) return false;
+                string n = it.itemName.ToLower().Trim();
+                string objN = it.name != null ? it.name.ToLower().Trim() : "";
+                return (n.Contains("revolver") && (n.Contains("ammo") || n.Contains("bullet")))
+                    || n == "bullet"
+                    || objN.Contains("revolverammo")
+                    || objN.Contains("revolverbullet");
+            };
+
+            Item baseRevAmmo = buyables.Find(it => isRevAmmo(it));
             if (baseRevAmmo == null)
             {
                 Item[] allItems = Resources.FindObjectsOfTypeAll<Item>();
-                baseRevAmmo = Array.Find(allItems, it => it != null && it.itemName != null && it.itemName.ToLower().Contains("revolver") && it.itemName.ToLower().Contains("ammo"));
+                baseRevAmmo = Array.Find(allItems, it => isRevAmmo(it));
+            }
+            if (baseRevAmmo == null)
+            {
+                CustomPatchesPlugin.Log.LogWarning("[ItemRegistry] Could not find base Revolver Ammo/Bullet item to clone Execution Bullet!");
             }
 
             if (baseRevAmmo != null && ExecutionBulletItemRef == null)
@@ -240,6 +256,19 @@ namespace SonOfCompany_CustomPatches.Items
             }
 
             terminal.buyableItemsList = buyables.ToArray();
+
+            // Đồng bộ độ dài itemSalesPercentages với buyableItemsList để tránh IndexOutOfRangeException trong Terminal.TextPostProcess
+            if (terminal.itemSalesPercentages == null || terminal.itemSalesPercentages.Length != terminal.buyableItemsList.Length)
+            {
+                int[] newSales = new int[terminal.buyableItemsList.Length];
+                for (int i = 0; i < newSales.Length; i++)
+                {
+                    newSales[i] = (terminal.itemSalesPercentages != null && i < terminal.itemSalesPercentages.Length)
+                        ? terminal.itemSalesPercentages[i]
+                        : 100;
+                }
+                terminal.itemSalesPercentages = newSales;
+            }
 
             // --- 7. Đồng bộ toàn bộ Buy Nouns & Indices ---
             SyncTerminalBuyNodes(terminal);
