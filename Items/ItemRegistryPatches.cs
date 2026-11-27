@@ -67,40 +67,86 @@ namespace SonOfCompany_CustomPatches.Items
             try
             {
                 if (__instance == null || __instance.currentText == null) return;
-                if (!__instance.currentText.Contains("[buyableItemsList]")) return;
+                bool hasItems = __instance.currentText.Contains("[buyableItemsList]");
+                bool hasVehicles = __instance.currentText.Contains("[buyableVehiclesList]");
+                bool hasUnlockables = __instance.currentText.Contains("[unlockablesSelectionList]");
+                if (!hasItems && !hasVehicles && !hasUnlockables) return;
 
-                var sb = new System.Text.StringBuilder();
-                if (__instance.buyableItemsList == null || __instance.buyableItemsList.Length == 0)
+                if (hasItems)
                 {
-                    sb.AppendLine("[No items available]");
-                }
-                else
-                {
-                    for (int i = 0; i < __instance.buyableItemsList.Length; i++)
+                    var sb = new System.Text.StringBuilder();
+                    if (__instance.buyableItemsList == null || __instance.buyableItemsList.Length == 0)
                     {
-                        var item = __instance.buyableItemsList[i];
-                        if (item == null) continue;
-                        int sale = (__instance.itemSalesPercentages != null && i < __instance.itemSalesPercentages.Length)
-                            ? __instance.itemSalesPercentages[i]
-                            : 100;
-                        int finalPrice = Mathf.RoundToInt(item.creditsWorth * (sale / 100f));
-                        if (sale != 100)
+                        sb.AppendLine("[No items available]");
+                    }
+                    else
+                    {
+                        for (int i = 0; i < __instance.buyableItemsList.Length; i++)
                         {
-                            sb.AppendLine($"* {item.itemName}  //  Price: ${finalPrice}   ({100 - sale}% OFF!)");
-                        }
-                        else
-                        {
-                            sb.AppendLine($"* {item.itemName}  //  Price: ${finalPrice}");
+                            var item = __instance.buyableItemsList[i];
+                            if (item == null) continue;
+                            int sale = (__instance.itemSalesPercentages != null && i < __instance.itemSalesPercentages.Length)
+                                ? __instance.itemSalesPercentages[i]
+                                : 100;
+                            int finalPrice = Mathf.RoundToInt(item.creditsWorth * (sale / 100f));
+                            if (sale != 100)
+                                sb.AppendLine($"* {item.itemName}  //  Price: ${finalPrice}   ({100 - sale}% OFF!)");
+                            else
+                                sb.AppendLine($"* {item.itemName}  //  Price: ${finalPrice}");
                         }
                     }
+                    __instance.currentText = __instance.currentText.Replace("[buyableItemsList]", sb.ToString().TrimEnd());
                 }
 
-                __instance.currentText = __instance.currentText.Replace("[buyableItemsList]", sb.ToString().TrimEnd());
+                if (hasVehicles)
+                {
+                    var sb = new System.Text.StringBuilder();
+                    int itemCount = __instance.buyableItemsList != null ? __instance.buyableItemsList.Length : 0;
+                    if (__instance.buyableVehicles != null && __instance.buyableVehicles.Length > 0)
+                    {
+                        for (int i = 0; i < __instance.buyableVehicles.Length; i++)
+                        {
+                            var v = __instance.buyableVehicles[i];
+                            if (v == null) continue;
+                            int saleIdx = itemCount + i;
+                            int sale = (__instance.itemSalesPercentages != null && saleIdx < __instance.itemSalesPercentages.Length)
+                                ? __instance.itemSalesPercentages[saleIdx]
+                                : 100;
+                            int finalPrice = Mathf.RoundToInt(v.creditsWorth * (sale / 100f));
+                            if (sale != 100)
+                                sb.AppendLine($"* {v.vehicleDisplayName}  //  Price: ${finalPrice}   ({100 - sale}% OFF!)");
+                            else
+                                sb.AppendLine($"* {v.vehicleDisplayName}  //  Price: ${finalPrice}");
+                        }
+                    }
+                    __instance.currentText = __instance.currentText.Replace("[buyableVehiclesList]", sb.ToString().TrimEnd());
+                }
+
+                if (hasUnlockables)
+                {
+                    var sb = new System.Text.StringBuilder();
+                    if (__instance.ShipDecorSelection != null && StartOfRound.Instance != null && StartOfRound.Instance.unlockablesList != null)
+                    {
+                        var unlockables = StartOfRound.Instance.unlockablesList.unlockables;
+                        for (int i = 0; i < __instance.ShipDecorSelection.Count; i++)
+                        {
+                            var decorNode = __instance.ShipDecorSelection[i];
+                            if (decorNode == null) continue;
+                            int id = decorNode.shipUnlockableID;
+                            if (id < 0 || id >= unlockables.Count) continue;
+                            var u = unlockables[id];
+                            if (u == null || u.alreadyUnlocked || u.hasBeenUnlockedByPlayer) continue;
+                            sb.AppendLine($"* {u.unlockableName}  //  Price: ${decorNode.itemCost}");
+                        }
+                    }
+                    __instance.currentText = __instance.currentText.Replace("[unlockablesSelectionList]", sb.ToString().TrimEnd());
+                }
+
                 if (__instance.screenText != null)
                 {
                     __instance.screenText.text = __instance.currentText;
                 }
-                CustomPatchesPlugin.Log.LogInfo("[ItemRegistry] LoadNewNode_FixStoreDisplay: manually substituted [buyableItemsList].");
+                CustomPatchesPlugin.Log.LogInfo("[ItemRegistry] LoadNewNode_FixStoreDisplay: substituted store placeholders.");
             }
             catch (Exception ex)
             {
