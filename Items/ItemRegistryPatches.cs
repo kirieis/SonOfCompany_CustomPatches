@@ -257,10 +257,11 @@ namespace SonOfCompany_CustomPatches.Items
 
             terminal.buyableItemsList = buyables.ToArray();
 
-            // Đồng bộ độ dài itemSalesPercentages với buyableItemsList để tránh IndexOutOfRangeException trong Terminal.TextPostProcess
-            if (terminal.itemSalesPercentages == null || terminal.itemSalesPercentages.Length != terminal.buyableItemsList.Length)
+            // Chỉ mở rộng itemSalesPercentages nếu bị thiếu (tuyệt đối không cắt ngắn vì còn slot cho buyableVehicles)
+            int neededSalesLen = terminal.buyableItemsList.Length + (terminal.buyableVehicles != null ? terminal.buyableVehicles.Length : 0);
+            if (terminal.itemSalesPercentages == null || terminal.itemSalesPercentages.Length < neededSalesLen)
             {
-                int[] newSales = new int[terminal.buyableItemsList.Length];
+                int[] newSales = new int[neededSalesLen];
                 for (int i = 0; i < newSales.Length; i++)
                 {
                     newSales[i] = (terminal.itemSalesPercentages != null && i < terminal.itemSalesPercentages.Length)
