@@ -9,9 +9,6 @@ namespace SonOfCompany_CustomPatches.Items
 {
     public static class ItemRegistryPatches
     {
-        public static Item SpeedloaderItemRef { get; private set; }
-        public static Item AmmoBoxItemRef { get; private set; }
-        public static Item TacticalBeltItemRef { get; private set; }
         public static Item RifleItemRef { get; private set; }
         public static Item ExecutionBulletItemRef { get; private set; }
         public static Item ShotgunShellItemRef { get; private set; }
@@ -169,8 +166,8 @@ namespace SonOfCompany_CustomPatches.Items
                 }
                 else if (lower.Contains("zappinator") || lower.Contains("zap gun") || lower == "zappinator")
                 {
-                    it.creditsWorth = 650;
-                    CustomPatchesPlugin.Log.LogInfo($"[ItemRegistry] Set '{it.itemName}' price to $650.");
+                    it.creditsWorth = 600;
+                    CustomPatchesPlugin.Log.LogInfo($"[ItemRegistry] Set '{it.itemName}' price to $600.");
                 }
                 else if (lower == "pistol" || lower.Contains("x18"))
                 {
@@ -539,60 +536,21 @@ namespace SonOfCompany_CustomPatches.Items
         }
 
         // Xử lý lệnh mua "Larger Belt Slot" trong Terminal
-        [HarmonyPatch(typeof(Terminal), "ParsePlayerSentence")]
-        [HarmonyPrefix]
-        private static bool Terminal_ParsePlayerSentence_Prefix(Terminal __instance, ref TerminalNode __result)
+        [HarmonyPatch(typeof(Terminal), "BeginUsingTerminal")]
+        [HarmonyPostfix]
+        private static void Terminal_BeginUsingTerminal_Postfix(Terminal __instance)
         {
-            if (__instance == null) return true;
-
-            string text = "";
-            try
+            if (__instance == null || __instance.buyableItemsList == null) return;
+            foreach (var it in __instance.buyableItemsList)
             {
-                text = __instance.screenText.text.Substring(__instance.screenText.text.Length - __instance.textAdded);
-            }
-            catch { }
-
-            string lower = text.ToLower().Trim();
-
-            if (lower == "buy larger belt slot" || lower == "larger belt slot" || lower == "belt upgrade")
-            {
-                if (TacticalBeltItem.LocalBelt != null)
+                if (it == null || it.itemName == null) continue;
+                string lower = it.itemName.ToLower().Trim();
+                if (lower.Contains("jet wing") || (lower.Contains("zappinator") && it.creditsWorth != 600))
                 {
-                    if (TacticalBeltItem.LocalBelt.currentCapacity >= TacticalBeltItem.LocalBelt.maxCapacity)
-                    {
-                        TerminalNode nodeMax = ScriptableObject.CreateInstance<TerminalNode>();
-                        nodeMax.displayText = "\nYour Tactical Belt is already at the maximum capacity (6 slots)!\n\n";
-                        __result = nodeMax;
-                        return false;
-                    }
-
-                    if (__instance.groupCredits >= 50)
-                    {
-                        __instance.groupCredits -= 50;
-                        TacticalBeltItem.LocalBelt.UpgradeBeltCapacity();
-                        TerminalNode nodeSuccess = ScriptableObject.CreateInstance<TerminalNode>();
-                        nodeSuccess.displayText = $"\nSuccessfully purchased Larger Belt Slot for $50! New Belt Capacity: {TacticalBeltItem.LocalBelt.currentCapacity}\n\n";
-                        __result = nodeSuccess;
-                        return false;
-                    }
-                    else
-                    {
-                        TerminalNode nodeBroke = ScriptableObject.CreateInstance<TerminalNode>();
-                        nodeBroke.displayText = "\nYou cannot afford this upgrade. Required: $50.\n\n";
-                        __result = nodeBroke;
-                        return false;
-                    }
-                }
-                else
-                {
-                    TerminalNode nodeNoBelt = ScriptableObject.CreateInstance<TerminalNode>();
-                    nodeNoBelt.displayText = "\nYou must have a Tactical Belt equipped to purchase Larger Belt Slot!\n\n";
-                    __result = nodeNoBelt;
-                    return false;
+                    PatchStoreItems(__instance);
+                    break;
                 }
             }
-
-            return true;
         }
     }
 }

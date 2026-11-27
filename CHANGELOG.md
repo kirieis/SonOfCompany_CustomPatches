@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.4.2] - 2026-11-27
+### Added
+- **LethalRPG - Sharp Eyes (Body Tab)**:
+  - New Body skill: MaxLevel `5`, BasePrice `$70`, PriceMultiplier `2.0`, `+10%` fog visibility per level (all configurable).
+  - **Trained Eyes** prerequisite updated from Marksman to **Sharp Eyes Lv5**.
+- **Utility Belt Ammo Storage**:
+  - Rifle Magazines and standard Revolver Bullets (excluding Execution Bullets) can be stored in Utility Belt (`BeltBagItem`) and used directly for reloading.
+- **Company Casino 50% Chance**:
+  - 50% chance for Casino to spawn when landing at the Company Building, synced and reset every fulfilled Quota.
+
+### Changed & Fixed
+- **Broken Revolver Scrap**: Interior Revolver scrap drops renamed to **Broken Revolver** ($31 - $91) with all gun functions disabled.
+- **Execution Bullet & Execution Revolver**: Fixed `ReloadedGun` Prefix/Postfix state tracking so Execution Bullets reliably activate Execution Revolver mode.
+- **Store & Pricing**: **Jet Wings** completely removed from the store; **Zappinator** price set to **$600**.
+- **Removed Custom Items**: Removed Speedloader, Revolver Ammo Box, and Tactical Belt.
+- **FPS Fix**: Cached `AccessTools.TypeByName()` calls in `CombatModeEnhancedPatches` instead of running per-frame.
+- **Removed Weather Fog Mechanic**: Removed `SetPlayerInsideFactory` patch from `WeatherRegistryPatches`.
+
 ## [1.4.0] - 2026-11-19
 ### Added
 - **Execution Bullet & Execution Revolver System**:

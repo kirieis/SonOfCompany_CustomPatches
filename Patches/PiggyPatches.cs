@@ -210,27 +210,44 @@ namespace SonOfCompany_CustomPatches.Patches
         }
 
         [HarmonyPatch(typeof(RevolverItem), "ReloadedGun")]
-        [HarmonyPostfix]
-        private static void RevolverItem_ReloadedGun_Postfix(RevolverItem __instance, bool __result)
+        [HarmonyPrefix]
+        private static void RevolverItem_ReloadedGun_Prefix(RevolverItem __instance, out bool __state)
         {
-            if (!__result || __instance == null || __instance.playerHeldBy == null) return;
-            var state = GetRouletteState(__instance);
-            if (state == null) return;
+            __state = false;
+            if (__instance == null || __instance.playerHeldBy == null) return;
 
             FieldInfo slotField = AccessTools.Field(typeof(RevolverItem), "ammoSlotToUse");
             int slot = slotField != null ? (int)slotField.GetValue(__instance) : -1;
-
             if (slot >= 0 && slot < __instance.playerHeldBy.ItemSlots.Length)
             {
                 var ammoItem = __instance.playerHeldBy.ItemSlots[slot];
                 if (IsExecutionBullet(ammoItem))
                 {
-                    state.isExecutionMode = true;
-                    state.executionBulletsCount++;
-                    state.ResetRoulette(); // Không áp dụng Roulette khi đang ở status Execution Revolver
-                    CustomPatchesPlugin.Log.LogInfo($"[Execution Revolver] Loaded Execution Bullet! Total loaded: {state.executionBulletsCount}. Status changed to Execution Revolver.");
+                    __state = true;
                 }
             }
+        }
+
+        [HarmonyPatch(typeof(RevolverItem), "ReloadedGun")]
+        [HarmonyPostfix]
+        private static void RevolverItem_ReloadedGun_Postfix(RevolverItem __instance, bool __result, bool __state)
+        {
+            if (!__result || !__state || __instance == null) return;
+            var state = GetRouletteState(__instance);
+            if (state == null) return;
+
+            state.isExecutionMode = true;
+            state.executionBulletsCount++;
+            state.ResetRoulette(); // Không áp dụng Roulette khi đang ở status Execution Revolver
+            CustomPatchesPlugin.Log.LogInfo($"[Execution Revolver] Loaded Execution Bullet! Total loaded: {state.executionBulletsCount}. Status changed to Execution Revolver.");
+        }
+
+        [HarmonyPatch(typeof(RevolverItem), "ItemActivate")]
+        [HarmonyPrefix]
+        private static bool RevolverItem_ItemActivate_Prefix(RevolverItem __instance)
+        {
+            if (IsBrokenRevolver(__instance)) return false;
+            return true;
         }
 
         // ---------------------------------------------------------
@@ -358,34 +375,6 @@ namespace SonOfCompany_CustomPatches.Patches
             if (state.isExecutionMode && HUDManager.Instance != null && HUDManager.Instance.controlTipLines != null)
             {
                 HUDManager.Instance.ChangeControlTip(0, $"Shoot : [LMB] [Execution Revolver: {state.executionBulletsCount}]");
-            }
-
-            // KHI CYLINDER MỞ: Speedloader prompt khi hết đạn
-            if (isCylinderOpen && ammo <= 0 && !state.isExecutionMode)
-            {
-                bool hasSpeedloader = Items.SpeedloaderItem.PlayerHasSpeedloader(__instance.playerHeldBy);
-
-                if (HUDManager.Instance != null && HUDManager.Instance.controlTipLines != null)
-                {
-                    HUDManager.Instance.ChangeControlTip(3, "R: to use speedloader");
-                }
-
-                if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.R))
-                {
-                    if (hasSpeedloader)
-                    {
-                        if (Items.SpeedloaderItem.TryConsumeSpeedloader(__instance.playerHeldBy))
-                        {
-                            SetAmmosLoaded(__instance, 6);
-                            if (__instance.gunAnimator != null)
-                                __instance.gunAnimator.SetInteger("BulletsLoaded", 6);
-                            if (RoundManager.Instance != null && __instance.gunAudio != null)
-                            {
-                                __instance.gunAudio.PlayOneShot(__instance.gunReloadSFX);
-                            }
-                        }
-                    }
-                }
             }
         }
 

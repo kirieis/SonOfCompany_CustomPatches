@@ -1,6 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
-using System.Text;
 using GameNetcodeStuff;
 using HarmonyLib;
 using LethalRPG;
@@ -36,40 +37,46 @@ namespace SonOfCompany_CustomPatches.Patches
         // 4.3 WEIGHT PENALTY - CHỈ TÍNH PHẦN VƯỢT MỨC
         // ---------------------------------------------------------
         [HarmonyPatch(typeof(RpgState), "AdjustCarryWeight")]
-        [HarmonyPrefix]
-        private static bool AdjustCarryWeight_Prefix(float weight, PlayerControllerB player, ref float __result)
+        public static class RpgState_AdjustCarryWeight_Patch
         {
-            if (weight <= 1.0f)
+            [HarmonyPrefix]
+            private static bool Prefix(float weight, PlayerControllerB player, ref float __result)
             {
-                __result = 1.0f;
+                if (weight <= 1.0f)
+                {
+                    __result = 1.0f;
+                    return false;
+                }
+
+                float totalWeightLb = Mathf.Max(0f, (weight - 1.0f) * 105f);
+                float strengthCapacityLb = GetPlayerStrengthCapacity(player);
+
+                if (totalWeightLb <= strengthCapacityLb)
+                {
+                    __result = 1.0f;
+                    return false;
+                }
+
+                float excessLb = totalWeightLb - strengthCapacityLb;
+                __result = 1.0f + (excessLb / 105f);
                 return false;
             }
-
-            float totalWeightLb = Mathf.Max(0f, (weight - 1.0f) * 105f);
-            float strengthCapacityLb = GetPlayerStrengthCapacity(player);
-
-            if (totalWeightLb <= strengthCapacityLb)
-            {
-                __result = 1.0f;
-                return false;
-            }
-
-            float excessLb = totalWeightLb - strengthCapacityLb;
-            __result = 1.0f + (excessLb / 105f);
-            return false;
         }
 
         [HarmonyPatch(typeof(RpgState), "EffectiveCarryWeight")]
-        [HarmonyPrefix]
-        private static bool EffectiveCarryWeight_Prefix(PlayerControllerB player, ref float __result)
+        public static class RpgState_EffectiveCarryWeight_Patch
         {
-            if (player == null)
+            [HarmonyPrefix]
+            private static bool Prefix(PlayerControllerB player, ref float __result)
             {
-                __result = 1.0f;
+                if (player == null)
+                {
+                    __result = 1.0f;
+                    return false;
+                }
+                __result = RpgState.AdjustCarryWeight(player.carryWeight, player);
                 return false;
             }
-            __result = RpgState.AdjustCarryWeight(player.carryWeight, player);
-            return false;
         }
 
         // ---------------------------------------------------------
@@ -121,10 +128,24 @@ namespace SonOfCompany_CustomPatches.Patches
                     }
                     CustomPatchesPlugin.Log.LogInfo("[LethalRPG] Applied +25 XP requirement to all Unique and Ultimate skills.");
                 }
+
+                // Trained Eyes: đổi prerequisite sang Sharp Eyes Lv5
+                UpdateTrainedEyesPrerequisite();
             }
             catch (Exception ex)
             {
                 CustomPatchesPlugin.Log.LogWarning($"[LethalRPG] Error updating skills UI: {ex}");
+            }
+        }
+
+        private static void UpdateTrainedEyesPrerequisite()
+        {
+            var trainedEyesDef = Upgrades.Get(UpgradeType.TrainedEyes);
+            if (trainedEyesDef != null && trainedEyesDef.Requires != SharpEyesType)
+            {
+                trainedEyesDef.Requires = SharpEyesType;
+                trainedEyesDef.DefaultRequiredLevel = 5;
+                CustomPatchesPlugin.Log.LogInfo("[LethalRPG] Trained Eyes prerequisite updated to Sharp Eyes Lv5.");
             }
         }
 
@@ -155,92 +176,28 @@ namespace SonOfCompany_CustomPatches.Patches
         }
 
         [HarmonyPatch(typeof(StartOfRound), "Awake")]
-        [HarmonyPostfix]
-        private static void StartOfRound_Awake_Postfix()
+        public static class StartOfRound_Awake_LethalRpgPatch
         {
-            ApplySkillsUi();
-        }
-
-        [HarmonyPatch]
-        public static class SkillMenu_FormatUpgrade_Patch
-        {
-            [HarmonyTargetMethod]
-            private static MethodBase Target() => AccessTools.Method("LethalRPG.SkillMenu:FormatUpgrade");
-
-            [HarmonyPrefix]
-            private static bool Prefix(UpgradeDef def, object settings, int level, bool maxed, ref string __result)
-            {
-                if (def != null && def.Type == UpgradeType.Strength)
-                {
-                    if (maxed)
-                    {
-                        __result = $"{CalculateStrengthCapacity(level):0.##} lb weight";
-                    }
-                    else if (level <= 0)
-                    {
-                        __result = $"NEXT: {CalculateStrengthCapacity(1):0.##} lb weight";
-                    }
-                    else
-                    {
-                        float cur = CalculateStrengthCapacity(level);
-                        float next = CalculateStrengthCapacity(level + 1);
-                        __result = $"-{cur:0.##} lb > -{next:0.##} lb weight";
-                    }
-                    return false;
-                }
-                return true;
-            }
-        }
-
-        [HarmonyPatch]
-        public static class SkillMenu_DrawDetails_Patch
-        {
-            [HarmonyTargetMethod]
-            private static MethodBase Target() => AccessTools.Method("LethalRPG.SkillMenu:DrawDetails");
-
-            [HarmonyPrefix]
-            private static void Prefix()
+            [HarmonyPostfix]
+            private static void Postfix()
             {
                 ApplySkillsUi();
             }
         }
 
-        // Cập nhật text trong Daily Report / Status Report
-        [HarmonyPatch]
-        public static class Reports_PlayerStatus_Patch
-        {
-            [HarmonyTargetMethod]
-            private static MethodBase Target() => AccessTools.Method("LethalRPG.Reports:PlayerStatus");
-
-            [HarmonyPostfix]
-            private static void Postfix(PlayerControllerB player, StringBuilder stringBuilder)
-            {
-                if (player == null || stringBuilder == null) return;
-
-                float totalLb = Mathf.Round((player.carryWeight - 1f) * 105f);
-                float strengthLb = GetPlayerStrengthCapacity(player);
-
-                if (totalLb > 0)
-                {
-                    float covered = Mathf.Min(totalLb, strengthLb);
-                    float penalty = Mathf.Max(0f, totalLb - strengthLb);
-
-                    string customInfo = $"[Strength {strengthLb:0.##} lb] Carried: {totalLb:0} lb | Covered: {covered:0.##} lb | Penalty: {penalty:0.##} lb";
-                    stringBuilder.AppendLine(customInfo);
-                }
-            }
-        }
-
         // Đảm bảo Max Level có thể config được
         [HarmonyPatch(typeof(Upgrades), "Leveled")]
-        [HarmonyPostfix]
-        private static void Upgrades_Leveled_Postfix(UpgradeType type, UpgradeDef __result)
+        public static class Upgrades_Leveled_StrengthPatch
         {
-            if (type == UpgradeType.Strength && __result != null)
+            [HarmonyPostfix]
+            private static void Postfix(UpgradeType type, UpgradeDef __result)
             {
-                if (CustomPatchesPlugin.StrengthMaxLevel != null)
+                if (type == UpgradeType.Strength && __result != null)
                 {
-                    __result.DefaultMaxLevel = CustomPatchesPlugin.StrengthMaxLevel.Value;
+                    if (CustomPatchesPlugin.StrengthMaxLevel != null)
+                    {
+                        __result.DefaultMaxLevel = CustomPatchesPlugin.StrengthMaxLevel.Value;
+                    }
                 }
             }
         }
@@ -292,25 +249,265 @@ namespace SonOfCompany_CustomPatches.Patches
 
         // Bù thêm 50% còn lại cho Knife để ngang với Shovel (vì vanilla LethalRPG chỉ tăng 50% cho Knife)
         [HarmonyPatch(typeof(KnifeItem), "HitKnife")]
-        [HarmonyPrefix]
-        private static void KnifeItem_HitKnife_FullBrawlerBonus(KnifeItem __instance)
+        public static class KnifeItem_HitKnife_FullBrawlerPatch
         {
-            try
+            [HarmonyPrefix]
+            private static void Prefix(KnifeItem __instance)
             {
-                var player = __instance.previousPlayerHeldBy;
-                if (player != null)
+                try
                 {
-                    float bonus = RpgState.BrawlerBonus(player);
-                    // LethalRPG already added 0.5f * bonus. We add the remaining 0.5f * bonus so Knife reaches 1.0f bonus (ngang shovel)
-                    int remainingBonus = (int)Math.Round(0.5f * bonus);
-                    if (remainingBonus > 0)
+                    var player = __instance.previousPlayerHeldBy;
+                    if (player != null)
                     {
-                        __instance.knifeHitForce += remainingBonus;
-                        CustomPatchesPlugin.Log.LogInfo($"[LethalRPG] Knife Brawler bonus boosted to 100% (equal to Shovel)! +{remainingBonus} extra force.");
+                        float bonus = RpgState.BrawlerBonus(player);
+                        // LethalRPG already added 0.5f * bonus. We add the remaining 0.5f * bonus so Knife reaches 1.0f bonus (ngang shovel)
+                        int remainingBonus = (int)Math.Round(0.5f * bonus);
+                        if (remainingBonus > 0)
+                        {
+                            __instance.knifeHitForce += remainingBonus;
+                            CustomPatchesPlugin.Log.LogInfo($"[LethalRPG] Knife Brawler bonus boosted to 100% (equal to Shovel)! +{remainingBonus} extra force.");
+                        }
                     }
                 }
+                catch { }
             }
-            catch { }
+        }
+
+        // ---------------------------------------------------------
+        // CUSTOM SKILLS: SHARP EYES (BODY)
+        // UpgradeType 52 — không mutate static readonly Upgrades.All
+        // mà patch trực tiếp Upgrades.Get / OnPage / Find + RpgSettings.For / ToSettings
+        // ---------------------------------------------------------
+        public const UpgradeType SharpEyesType = (UpgradeType)52;
+
+        private static UpgradeDef _sharpEyesDef;
+        private static UpgradeDef GetOrCreateSharpEyesDef()
+        {
+            if (_sharpEyesDef != null) return _sharpEyesDef;
+
+            int maxLv = CustomPatchesPlugin.SharpEyesMaxLevel?.Value ?? 5;
+            int basePrice = CustomPatchesPlugin.SharpEyesBasePrice?.Value ?? 70;
+            float mult = CustomPatchesPlugin.SharpEyesPriceMultiplier?.Value ?? 2.0f;
+            float fogPer = CustomPatchesPlugin.SharpEyesFogBonusPerLevel?.Value ?? 0.1f;
+
+            _sharpEyesDef = new UpgradeDef
+            {
+                Type = SharpEyesType,
+                Category = UpgradeCategory.Body,
+                Id = "sharpeyes",
+                DisplayName = "Sharp Eyes",
+                Aliases = new[] { "sharpeyes", "sharp", "eyes" },
+                Description = $"Your eyes adapt to foggy conditions. Each level increases fog visibility by +{fogPer * 100f:0.#}%.",
+                EffectDescription = $"Fog visibility bonus: +{fogPer * 100f:0.#}% per level.",
+                DefaultMaxLevel = maxLv,
+                DefaultBaseCost = basePrice,
+                DefaultCostMultiplier = mult,
+                DefaultEffectPerLevel = fogPer,
+                EffectMin = 0f,
+                EffectMax = 2f,
+                FormatTotal = (float effect, int level) => $"+{level * fogPer:0.#} fog visibility",
+                Params = Array.Empty<SkillParam>()
+            };
+            return _sharpEyesDef;
+        }
+
+        private static UpgradeSettings BuildSharpEyesSettings()
+        {
+            return new UpgradeSettings
+            {
+                Enabled = true,
+                MaxLevel = CustomPatchesPlugin.SharpEyesMaxLevel?.Value ?? 5,
+                BaseCost = CustomPatchesPlugin.SharpEyesBasePrice?.Value ?? 70,
+                CostMultiplier = CustomPatchesPlugin.SharpEyesPriceMultiplier?.Value ?? 2.0f,
+                EffectPerLevel = CustomPatchesPlugin.SharpEyesFogBonusPerLevel?.Value ?? 0.1f
+            };
+        }
+
+        // ——— Bước 1: Patch RpgConfig.ToSettings Postfix để thêm Sharp Eyes vào RpgSettings.Upgrades[52]
+        // và cập nhật Trained Eyes RequiredLevel = 5 ———
+        [HarmonyPatch]
+        public static class RpgConfig_ToSettings_SharpEyesPatch
+        {
+            [HarmonyTargetMethod]
+            private static MethodBase TargetMethod()
+            {
+                Type t = AccessTools.TypeByName("LethalRPG.RpgConfig");
+                return AccessTools.Method(t, "ToSettings");
+            }
+
+            [HarmonyPostfix]
+            private static void Postfix(ref RpgSettings __result)
+            {
+                if (__result == null) return;
+                try
+                {
+                    UpdateTrainedEyesPrerequisite();
+
+                    var upgradesField = AccessTools.Field(typeof(RpgSettings), "Upgrades");
+                    var arr = upgradesField?.GetValue(__result) as UpgradeSettings[];
+                    if (arr == null) return;
+
+                    int idx = (int)SharpEyesType; // 52
+                    if (arr.Length <= idx)
+                    {
+                        var newArr = new UpgradeSettings[idx + 1];
+                        Array.Copy(arr, newArr, arr.Length);
+                        newArr[idx] = BuildSharpEyesSettings();
+                        upgradesField.SetValue(__result, newArr);
+                        arr = newArr;
+                        CustomPatchesPlugin.Log.LogInfo("[LethalRPG] Sharp Eyes UpgradeSettings injected into RpgSettings.Upgrades[52].");
+                    }
+                    else if (arr[idx] == null)
+                    {
+                        arr[idx] = BuildSharpEyesSettings();
+                    }
+
+                    // Cập nhật Trained Eyes RequiredLevel = 5 trong settings runtime
+                    int trainedIdx = (int)UpgradeType.TrainedEyes; // 44
+                    if (arr.Length > trainedIdx && arr[trainedIdx] != null)
+                    {
+                        arr[trainedIdx].RequiredLevel = 5;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    CustomPatchesPlugin.Log.LogWarning($"[LethalRPG] RpgConfig_ToSettings_SharpEyesPatch Postfix error: {ex}");
+                }
+            }
+        }
+
+        // ——— Bước 2: Patch RpgSettings.For() để trả về settings cho index 52 ———
+        [HarmonyPatch(typeof(RpgSettings), "For")]
+        public static class RpgSettings_For_SharpEyesPatch
+        {
+            [HarmonyPrefix]
+            private static bool Prefix(RpgSettings __instance, UpgradeType type, ref UpgradeSettings __result)
+            {
+                if (type != SharpEyesType) return true;
+
+                if (__instance.Upgrades != null && (int)type < __instance.Upgrades.Length && __instance.Upgrades[(int)type] != null)
+                {
+                    __result = __instance.Upgrades[(int)type];
+                    return false;
+                }
+
+                __result = BuildSharpEyesSettings();
+                return false;
+            }
+        }
+
+        // ——— Bước 3: Patch Upgrades.Get() để trả về Sharp Eyes def ———
+        [HarmonyPatch(typeof(Upgrades), "Get")]
+        public static class Upgrades_Get_SharpEyesPatch
+        {
+            [HarmonyPrefix]
+            private static bool Prefix(UpgradeType type, ref UpgradeDef __result)
+            {
+                if (type != SharpEyesType) return true;
+
+                __result = GetOrCreateSharpEyesDef();
+                return false;
+            }
+        }
+
+        // ——— Bước 4: Patch Upgrades.OnPage() để Sharp Eyes xuất hiện trong tab BODY ———
+        // KHÔNG dùng IsEnabled guard vì Sharp Eyes là skill custom (index 52) chưa trong Upgrades.All
+        // Luôn thêm vào Body list nếu chưa có
+        [HarmonyPatch(typeof(Upgrades), "OnPage")]
+        public static class Upgrades_OnPage_SharpEyesPatch
+        {
+            [HarmonyPostfix]
+            private static void Postfix(UpgradeCategory page, RpgSettings settings, ref List<UpgradeDef> __result)
+            {
+                if (page != UpgradeCategory.Body || __result == null) return;
+                if (!__result.Any(u => u != null && u.Type == SharpEyesType))
+                {
+                    __result.Add(GetOrCreateSharpEyesDef());
+                    CustomPatchesPlugin.Log.LogInfo("[LethalRPG] Sharp Eyes added to Body tab list.");
+                }
+            }
+        }
+
+        // ——— Bước 5: Patch Upgrades.Find() để hỗ trợ terminal/command nếu gọi tới ———
+        [HarmonyPatch(typeof(Upgrades), "Find")]
+        public static class Upgrades_Find_SharpEyesPatch
+        {
+            [HarmonyPostfix]
+            private static void Postfix(string word, ref UpgradeDef __result)
+            {
+                if (__result != null || string.IsNullOrWhiteSpace(word)) return;
+                string w = word.Trim().ToLowerInvariant();
+                if (w == "sharpeyes" || w == "sharp" || w == "sharp eyes")
+                {
+                    __result = GetOrCreateSharpEyesDef();
+                }
+            }
+        }
+
+        // ---------------------------------------------------------
+        // SHARP EYES FOG EFFECT — Postfix TrainedEyes.Factor
+        // Thêm fog visibility bonus từ Sharp Eyes vào kết quả Factor
+        // (Factor >= 1 = nhìn xa hơn N lần; thêm sharpLv * fogPer)
+        // ---------------------------------------------------------
+        [HarmonyPatch]
+        public static class TrainedEyes_Factor_SharpEyesPatch
+        {
+            [HarmonyTargetMethod]
+            private static MethodBase TargetMethod() => AccessTools.Method("LethalRPG.TrainedEyes:Factor");
+
+            [HarmonyPostfix]
+            private static void Postfix(ref float __result)
+            {
+                try
+                {
+                    var localPlayer = GameNetworkManager.Instance?.localPlayerController;
+                    if (localPlayer == null) return;
+
+                    int sharpLv = RpgState.Level(localPlayer, SharpEyesType);
+                    if (sharpLv <= 0) return;
+
+                    float fogPer = CustomPatchesPlugin.SharpEyesFogBonusPerLevel?.Value ?? 0.1f;
+                    __result += sharpLv * fogPer;
+                }
+                catch { }
+            }
+        }
+
+        // ---------------------------------------------------------
+        // SHARP EYES FOG TICK — Cho phép fog thinning chạy ngay cả khi
+        // player chưa có Trained Eyes (chỉ cần có Sharp Eyes >= 1)
+        // ---------------------------------------------------------
+        [HarmonyPatch]
+        public static class TrainedEyes_Tick_SharpEyesPatch
+        {
+            [HarmonyTargetMethod]
+            private static MethodBase TargetMethod() => AccessTools.Method("LethalRPG.TrainedEyes:Tick");
+
+            private static MethodInfo _thinMethod;
+
+            [HarmonyPrefix]
+            private static bool Prefix(PlayerControllerB player)
+            {
+                if (player == null || player.isPlayerDead) return true;
+
+                try
+                {
+                    bool hasTrainedEyes = RpgState.Has(player, UpgradeType.TrainedEyes);
+                    if (hasTrainedEyes) return true;
+
+                    int sharpLv = RpgState.Level(player, SharpEyesType);
+                    if (sharpLv <= 0) return true;
+
+                    if (_thinMethod == null)
+                    {
+                        _thinMethod = AccessTools.Method("LethalRPG.TrainedEyes:Thin");
+                    }
+                    _thinMethod?.Invoke(null, new object[] { player });
+                    return false;
+                }
+                catch { }
+                return true;
+            }
         }
     }
 }

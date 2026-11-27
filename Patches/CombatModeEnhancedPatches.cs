@@ -24,6 +24,59 @@ namespace SonOfCompany_CustomPatches.Patches
         [HarmonyPatch]
         public static class CombatInput_Update_Patch
         {
+            private static bool _cached = false;
+            private static Type _stateType;
+            private static MethodInfo _ensureReg;
+            private static MethodInfo _getState;
+            private static FieldInfo _activeField;
+            private static MethodInfo _canFightMethod;
+            private static ConfigEntry<UnityEngine.InputSystem.Key> _stanceKeyEntry;
+            private static MethodInfo _sendStance;
+            private static PropertyInfo _readyHitProp;
+            private static MethodInfo _tryHit;
+            private static FieldInfo _hitCheckedField;
+            private static PropertyInfo _inRecoilProp;
+            private static FieldInfo _lastPunchField;
+            private static ConfigEntry<float> _punchCooldownEntry;
+            private static MethodInfo _startPunch;
+            private static MethodInfo _playPunch;
+            private static MethodInfo _sendPunch;
+
+            private static void EnsureCache()
+            {
+                if (_cached) return;
+                _cached = true;
+
+                Type netType = AccessTools.TypeByName("CombatMode.CombatNet");
+                _ensureReg = AccessTools.Method(netType, "EnsureRegistered");
+                _sendStance = AccessTools.Method(netType, "SendStance", new Type[] { typeof(PlayerControllerB), typeof(bool) });
+                _sendPunch = AccessTools.Method(netType, "SendPunch", new Type[] { typeof(PlayerControllerB) });
+
+                _stateType = AccessTools.TypeByName("CombatMode.CombatState");
+                _getState = AccessTools.Method(_stateType, "Get", new Type[] { typeof(PlayerControllerB) });
+                _activeField = AccessTools.Field(_stateType, "Active");
+                _readyHitProp = AccessTools.Property(_stateType, "ReadyToCheckHit");
+                _hitCheckedField = AccessTools.Field(_stateType, "HitChecked");
+                _inRecoilProp = AccessTools.Property(_stateType, "InRecoil");
+                _startPunch = AccessTools.Method(_stateType, "StartPunch");
+
+                Type inputType = AccessTools.TypeByName("CombatMode.CombatInput");
+                _canFightMethod = AccessTools.Method(inputType, "CanFight", new Type[] { typeof(PlayerControllerB) });
+                _lastPunchField = AccessTools.Field(inputType, "lastPunch");
+
+                Type pluginType = AccessTools.TypeByName("CombatMode.Plugin");
+                FieldInfo stanceKeyField = AccessTools.Field(pluginType, "StanceKey");
+                _stanceKeyEntry = stanceKeyField?.GetValue(null) as ConfigEntry<UnityEngine.InputSystem.Key>;
+                FieldInfo punchCooldownField = AccessTools.Field(pluginType, "PunchCooldown");
+                _punchCooldownEntry = punchCooldownField?.GetValue(null) as ConfigEntry<float>;
+
+                Type hitType = AccessTools.TypeByName("CombatMode.CombatHit");
+                _tryHit = AccessTools.Method(hitType, "TryHit", new Type[] { typeof(PlayerControllerB), _stateType });
+
+                Type soundType = AccessTools.TypeByName("CombatMode.CombatSound");
+                _playPunch = AccessTools.Method(soundType, "PlayPunch", new Type[] { typeof(PlayerControllerB) });
+            }
+
             [HarmonyTargetMethod]
             private static MethodBase TargetMethod()
             {
@@ -42,36 +95,23 @@ namespace SonOfCompany_CustomPatches.Patches
 
                 try
                 {
-                    // Call CombatNet.EnsureRegistered()
-                    Type netType = AccessTools.TypeByName("CombatMode.CombatNet");
-                    MethodInfo ensureReg = AccessTools.Method(netType, "EnsureRegistered");
-                    ensureReg?.Invoke(null, null);
+                    EnsureCache();
+
+                    _ensureReg?.Invoke(null, null);
 
                     PlayerControllerB localPlayer = GameNetworkManager.Instance?.localPlayerController;
                     if (localPlayer == null) return false;
 
-                    Type stateType = AccessTools.TypeByName("CombatMode.CombatState");
-                    MethodInfo getState = AccessTools.Method(stateType, "Get", new Type[] { typeof(PlayerControllerB) });
-                    object state = getState?.Invoke(null, new object[] { localPlayer });
-                    if (state == null) return false;
+                    object state = _getState?.Invoke(null, new object[] { localPlayer });
+                    if (state == null || _activeField == null) return false;
 
-                    FieldInfo activeField = AccessTools.Field(stateType, "Active");
-                    bool currentActive = (bool)activeField.GetValue(state);
-
-                    // Check CanFight
-                    Type inputType = AccessTools.TypeByName("CombatMode.CombatInput");
-                    MethodInfo canFightMethod = AccessTools.Method(inputType, "CanFight", new Type[] { typeof(PlayerControllerB) });
-                    bool canFight = (bool)(canFightMethod?.Invoke(null, new object[] { localPlayer }) ?? false);
+                    bool currentActive = (bool)_activeField.GetValue(state);
+                    bool canFight = (bool)(_canFightMethod?.Invoke(null, new object[] { localPlayer }) ?? false);
 
                     var keyboard = UnityEngine.InputSystem.Keyboard.current;
                     if (keyboard != null && canFight)
                     {
-                        // Get StanceKey config entry
-                        Type pluginType = AccessTools.TypeByName("CombatMode.Plugin");
-                        FieldInfo stanceKeyField = AccessTools.Field(pluginType, "StanceKey");
-                        var stanceKeyEntry = stanceKeyField?.GetValue(null) as ConfigEntry<UnityEngine.InputSystem.Key>;
-                        var key = stanceKeyEntry?.Value ?? UnityEngine.InputSystem.Key.LeftAlt;
-
+                        var key = _stanceKeyEntry?.Value ?? UnityEngine.InputSystem.Key.LeftAlt;
                         var keyControl = keyboard[key];
                         if (keyControl != null && keyControl.wasPressedThisFrame)
                         {
@@ -88,9 +128,8 @@ namespace SonOfCompany_CustomPatches.Patches
                     {
                         if (localPlayer.thisController != null && localPlayer.thisController.isGrounded)
                         {
-                            activeField.SetValue(state, true);
-                            MethodInfo sendStance = AccessTools.Method(netType, "SendStance", new Type[] { typeof(PlayerControllerB), typeof(bool) });
-                            sendStance?.Invoke(null, new object[] { localPlayer, true });
+                            _activeField.SetValue(state, true);
+                            _sendStance?.Invoke(null, new object[] { localPlayer, true });
                         }
                         else
                         {
@@ -99,60 +138,42 @@ namespace SonOfCompany_CustomPatches.Patches
                     }
                     else if (!desired && currentActive)
                     {
-                        activeField.SetValue(state, false);
-                        MethodInfo sendStance = AccessTools.Method(netType, "SendStance", new Type[] { typeof(PlayerControllerB), typeof(bool) });
-                        sendStance?.Invoke(null, new object[] { localPlayer, false });
+                        _activeField.SetValue(state, false);
+                        _sendStance?.Invoke(null, new object[] { localPlayer, false });
                     }
 
                     // Check Hit
-                    PropertyInfo readyHitProp = AccessTools.Property(stateType, "ReadyToCheckHit");
-                    bool readyHit = (bool)(readyHitProp?.GetValue(state) ?? false);
+                    bool readyHit = (bool)(_readyHitProp?.GetValue(state) ?? false);
                     if (readyHit)
                     {
                         if (localPlayer.isPlayerControlled && !localPlayer.isPlayerDead)
                         {
-                            Type hitType = AccessTools.TypeByName("CombatMode.CombatHit");
-                            MethodInfo tryHit = AccessTools.Method(hitType, "TryHit", new Type[] { typeof(PlayerControllerB), stateType });
-                            tryHit?.Invoke(null, new object[] { localPlayer, state });
+                            _tryHit?.Invoke(null, new object[] { localPlayer, state });
                         }
                         else
                         {
-                            FieldInfo hitCheckedField = AccessTools.Field(stateType, "HitChecked");
-                            hitCheckedField?.SetValue(state, true);
+                            _hitCheckedField?.SetValue(state, true);
                         }
                     }
 
                     // Check Punch input
-                    bool isActiveNow = (bool)activeField.GetValue(state);
-                    PropertyInfo inRecoilProp = AccessTools.Property(stateType, "InRecoil");
-                    bool inRecoil = (bool)(inRecoilProp?.GetValue(state) ?? false);
+                    bool isActiveNow = (bool)_activeField.GetValue(state);
+                    bool inRecoil = (bool)(_inRecoilProp?.GetValue(state) ?? false);
 
                     if (isActiveNow && !inRecoil)
                     {
                         var mouse = UnityEngine.InputSystem.Mouse.current;
                         if (mouse != null && mouse.leftButton.wasPressedThisFrame)
                         {
-                            FieldInfo lastPunchField = AccessTools.Field(inputType, "lastPunch");
-                            float lastPunch = (float)(lastPunchField?.GetValue(__instance) ?? 0f);
-
-                            Type pluginType = AccessTools.TypeByName("CombatMode.Plugin");
-                            FieldInfo punchCooldownField = AccessTools.Field(pluginType, "PunchCooldown");
-                            var punchCooldownEntry = punchCooldownField?.GetValue(null) as ConfigEntry<float>;
-                            float cooldown = punchCooldownEntry?.Value ?? 0.35f;
+                            float lastPunch = (float)(_lastPunchField?.GetValue(__instance) ?? 0f);
+                            float cooldown = _punchCooldownEntry?.Value ?? 0.35f;
 
                             if (Time.time - lastPunch >= cooldown)
                             {
-                                lastPunchField?.SetValue(__instance, Time.time);
-
-                                MethodInfo startPunch = AccessTools.Method(stateType, "StartPunch");
-                                startPunch?.Invoke(state, null);
-
-                                Type soundType = AccessTools.TypeByName("CombatMode.CombatSound");
-                                MethodInfo playPunch = AccessTools.Method(soundType, "PlayPunch", new Type[] { typeof(PlayerControllerB) });
-                                playPunch?.Invoke(null, new object[] { localPlayer });
-
-                                MethodInfo sendPunch = AccessTools.Method(netType, "SendPunch", new Type[] { typeof(PlayerControllerB) });
-                                sendPunch?.Invoke(null, new object[] { localPlayer });
+                                _lastPunchField?.SetValue(__instance, Time.time);
+                                _startPunch?.Invoke(state, null);
+                                _playPunch?.Invoke(null, new object[] { localPlayer });
+                                _sendPunch?.Invoke(null, new object[] { localPlayer });
                             }
                         }
                     }
