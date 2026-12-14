@@ -116,6 +116,7 @@ namespace SonOfCompany_CustomPatches.Patches
         }
     }
 
+    [HarmonyPatch]
     public static class InteriorOxyStationPatches
     {
         private static List<GameObject> _spawnedStations = new List<GameObject>();

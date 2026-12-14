@@ -8,6 +8,7 @@ using UnityEngine;
 
 namespace SonOfCompany_CustomPatches.Patches
 {
+    [HarmonyPatch]
     public static class CombatModeEnhancedPatches
     {
         public static ConfigEntry<bool> CombatModeToggle { get; private set; }

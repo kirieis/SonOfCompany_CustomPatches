@@ -24,6 +24,7 @@ namespace SonOfCompany_CustomPatches.Patches
     ///   they show $0 and the performance report shows Collected: 0.
     ///   We replace the coroutine to call SyncScrapValuesClientRpc immediately (0 s delay).
     /// </summary>
+    [HarmonyPatch]
     public static class ScrapSpawningFixPatches
     {
         // ---------------------------------------------------------------------

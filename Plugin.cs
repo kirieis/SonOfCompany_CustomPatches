@@ -20,7 +20,7 @@ namespace SonOfCompany_CustomPatches
     {
         public const string ModGUID = "com.sonofcompany.custompatches";
         public const string ModName = "SonOfCompany Custom Patches";
-        public const string ModVersion = "1.5.0";
+        public const string ModVersion = "1.5.1";
 
         public static CustomPatchesPlugin Instance { get; private set; }
         public static ManualLogSource Log => Instance.Logger;
@@ -40,8 +40,11 @@ namespace SonOfCompany_CustomPatches
         public static ConfigEntry<int> RifleHitDamage { get; private set; }
         public static ConfigEntry<int> RevolverHitDamage { get; private set; }
 
-        // Enemies
+        // Enemies & Scrap Scaling
         public static ConfigEntry<int> BeetleBullHP { get; private set; }
+        public static ConfigEntry<float> ScrapValueBaseMultiplier { get; private set; }
+        public static ConfigEntry<float> ScrapValueQuotaMultiplier { get; private set; }
+        public static ConfigEntry<int> ScrapValueQuotaInterval { get; private set; }
 
         // Landmine generation
         public static ConfigEntry<bool> LandmineGroundCheck { get; private set; }
@@ -69,6 +72,10 @@ namespace SonOfCompany_CustomPatches
 
             BeetleBullHP = Config.Bind("Enemies", "BeetleBullHP", 8, "Base hit points (hits to kill) for Beetle Bull before quota scaling.");
 
+            ScrapValueBaseMultiplier = Config.Bind("Scrap", "BaseValueMultiplier", 1.15f, "Default baseline multiplier applied to all generated scrap values (1.15 = +15% baseline).");
+            ScrapValueQuotaMultiplier = Config.Bind("Scrap", "QuotaValueMultiplier", 1.15f, "Additional compounding multiplier applied to scrap value every N fulfilled quotas.");
+            ScrapValueQuotaInterval = Config.Bind("Scrap", "QuotaValueInterval", 2, "Number of fulfilled quotas per compounding scrap value multiplier step.");
+
             LandmineGroundCheck = Config.Bind("Landmines", "GroundCheck", true, "Despawn landmines that generated floating in mid-air, on narrow wall beams, or off walkable NavMesh.");
             LandmineMaxPerRound = Config.Bind("Landmines", "MaxPerRound", 12, "Maximum number of landmines per round when the weather is not Minefield (0 = no limit).");
             LandmineMaxPerRoundMinefield = Config.Bind("Landmines", "MaxPerRoundMinefield", 40, "Maximum number of landmines per round when the weather includes Minefield (0 = no limit).");
@@ -82,9 +89,25 @@ namespace SonOfCompany_CustomPatches
 
             try
             {
-                Logger.LogInfo("Applying SonOfCompany Custom Patches v1.5.0...");
-                HarmonyInstance.PatchAll(System.Reflection.Assembly.GetExecutingAssembly());
+                Logger.LogInfo($"Applying SonOfCompany Custom Patches v{ModVersion}...");
 
+                // Apply each [HarmonyPatch] class independently so an optional mod target failure never aborts remaining patches
+                var asm = System.Reflection.Assembly.GetExecutingAssembly();
+                foreach (Type patchType in AccessTools.GetTypesFromAssembly(asm))
+                {
+                    if (patchType == null) continue;
+                    if (patchType.GetCustomAttributes(typeof(HarmonyPatch), false).Length == 0) continue;
+                    try
+                    {
+                        HarmonyInstance.CreateClassProcessor(patchType).Patch();
+                    }
+                    catch (Exception patchEx)
+                    {
+                        Logger.LogError($"[PatchLoader] Failed to apply patch class {patchType.FullName}: {patchEx}");
+                    }
+                }
+
+                Patches.PiggyPatches.ApplyManualWeaponPatches(HarmonyInstance);
                 Patches.LethalLevelLoaderCompatPatches.ApplyPatches(HarmonyInstance);
                 Patches.LethalModDataLibFixPatches.ApplyPatches(HarmonyInstance);
                 Patches.WeatherRegistryPatches.ApplyPatches(HarmonyInstance);

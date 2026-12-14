@@ -632,9 +632,34 @@ namespace SonOfCompany_CustomPatches.Patches
             return false;
         }
 
-        [HarmonyPatch(typeof(EnemyAICollisionDetect), "Hit")]
-        [HarmonyPrefix]
-        [HarmonyPriority(Priority.First)]
+        /// <summary>
+        /// Safely applies explicit interface patches (such as EnemyAICollisionDetect.IHittable.Hit)
+        /// that cannot be resolved via simple string method name attributes.
+        /// </summary>
+        public static void ApplyManualWeaponPatches(Harmony harmony)
+        {
+            if (harmony == null) return;
+            try
+            {
+                var hitMethod = AccessTools.Method(typeof(EnemyAICollisionDetect), "IHittable.Hit")
+                    ?? typeof(EnemyAICollisionDetect).GetMethod("IHittable.Hit", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+                if (hitMethod != null)
+                {
+                    var prefix = AccessTools.Method(typeof(PiggyPatches), nameof(EnemyAICollisionDetect_Hit_Prefix));
+                    harmony.Patch(hitMethod, prefix: new HarmonyMethod(prefix, Priority.First));
+                    CustomPatchesPlugin.Log.LogInfo("[PiggyPatches] Patched EnemyAICollisionDetect.IHittable.Hit for distance-independent damage.");
+                }
+                else
+                {
+                    CustomPatchesPlugin.Log.LogWarning("[PiggyPatches] Could not locate EnemyAICollisionDetect.IHittable.Hit.");
+                }
+            }
+            catch (Exception ex)
+            {
+                CustomPatchesPlugin.Log.LogWarning($"[PiggyPatches] Error patching EnemyAICollisionDetect.IHittable.Hit: {ex.Message}");
+            }
+        }
+
         private static void EnemyAICollisionDetect_Hit_Prefix(EnemyAICollisionDetect __instance, ref int force, PlayerControllerB playerWhoHit)
         {
             if (_activeShootingGun != null)
