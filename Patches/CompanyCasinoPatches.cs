@@ -5,8 +5,9 @@ using UnityEngine;
 namespace SonOfCompany_CustomPatches.Patches
 {
     /// <summary>
-    /// 50% cơ hội xuất hiện Casino khi land đến Company Building.
-    /// Trạng thái có/không có Casino được reset mỗi khi hoàn thành Quota (dựa trên timesFulfilledQuota).
+    /// Controls the 50% spawn chance for the Company Casino when landing at the Company Building (Gordion).
+    /// The enabled/disabled roll is reset once per fulfilled quota (keyed on timesFulfilledQuota)
+    /// and uses a deterministic seed shared between Host and Clients.
     /// </summary>
     [HarmonyPatch]
     public static class CompanyCasinoPatches
@@ -23,7 +24,7 @@ namespace SonOfCompany_CustomPatches.Patches
             if (_lastCheckedQuota != quotaCount)
             {
                 _lastCheckedQuota = quotaCount;
-                // Đồng bộ giữa Host và Client bằng seed cố định theo quota + game seed
+                // Synchronize the roll between Host and Clients using a deterministic seed derived from map seed + quota count
                 int seed = StartOfRound.Instance.randomMapSeed + (quotaCount * 7919);
                 var rng = new System.Random(seed);
                 _casinoEnabledThisQuota = rng.NextDouble() < 0.5;

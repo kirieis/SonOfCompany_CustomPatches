@@ -5,7 +5,8 @@ using UnityEngine;
 namespace SonOfCompany_CustomPatches.Patches
 {
     /// <summary>
-    /// Đảm bảo Landmine luôn hiển thị đầy đủ mesh/renderer và material hợp lệ khi spawn.
+    /// Ensures spawned Landmine objects always have active child GameObjects, enabled Renderers,
+    /// and valid non-error Materials/Shaders so mines never appear invisible in interiors.
     /// </summary>
     [HarmonyPatch]
     public static class LandmineVisibilityFixPatches

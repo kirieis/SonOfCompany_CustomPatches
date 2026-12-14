@@ -242,14 +242,14 @@ namespace SonOfCompany_CustomPatches.Patches
                     GameObject stationObj = UnityEngine.Object.Instantiate(prefab, spawnPos, rot);
                     stationObj.name = $"InteriorOxygenStation_{i}";
 
-                    // Xóa script OxyCharger của tàu để tránh conflict network / ship
+                    // Remove the ship OxyCharger script from the cloned prefab to avoid ship/network conflicts
                     var shipChargerScript = stationObj.GetComponent("OxyCharger");
                     if (shipChargerScript != null)
                     {
                         UnityEngine.Object.Destroy(shipChargerScript);
                     }
 
-                    // Không thể bị di chuyển
+                    // Make the interior oxygen station non-grabbable and stationary
                     var grab = stationObj.GetComponent<GrabbableObject>();
                     if (grab != null)
                     {

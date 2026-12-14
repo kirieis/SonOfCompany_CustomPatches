@@ -18,9 +18,9 @@ namespace SonOfCompany_CustomPatches.Items
         private static int _lastPatchedTerminalId = 0;
 
         // =====================================================================
-        // FIX #1a: LoadNewNode Prefix — patch PUBLIC method gọi TextPostProcess.
-        // Đảm bảo itemSalesPercentages đủ dài TRƯỚC khi terminal render store.
-        // LoadNewNode là public nên Harmony patch hoạt động ổn định hơn.
+        // FIX #1a: LoadNewNode Prefix - patch the PUBLIC method that calls TextPostProcess.
+        // Ensures itemSalesPercentages is large enough BEFORE the terminal renders the store.
+        // Patching public LoadNewNode is more reliable than patching private methods directly.
         // =====================================================================
         [HarmonyPatch(typeof(Terminal), "LoadNewNode")]
         [HarmonyPrefix]
@@ -34,7 +34,7 @@ namespace SonOfCompany_CustomPatches.Items
                 int needed = itemCount + vehicleCount;
                 int currentLen = __instance.itemSalesPercentages != null ? __instance.itemSalesPercentages.Length : 0;
 
-                // Log diagnostic mỗi khi LoadNewNode chạy để trace vấn đề
+                // Diagnostic log whenever LoadNewNode opens a store page
                 bool hasStoreText = node != null && node.displayText != null && node.displayText.Contains("[buyableItemsList]");
                 if (hasStoreText)
                 {
@@ -110,7 +110,7 @@ namespace SonOfCompany_CustomPatches.Items
                             : 100;
                     }
                     __instance.itemSalesPercentages = newArr;
-                    CustomPatchesPlugin.Log.LogInfo($"[ItemRegistry] LoadNewNode: resized itemSalesPercentages {currentLen} → {needed} (items={itemCount}, vehicles={vehicleCount}).");
+                    CustomPatchesPlugin.Log.LogInfo($"[ItemRegistry] LoadNewNode: resized itemSalesPercentages {currentLen} -> {needed} (items={itemCount}, vehicles={vehicleCount}).");
                 }
             }
             catch (Exception ex)
@@ -265,7 +265,7 @@ namespace SonOfCompany_CustomPatches.Items
         }
 
         // =====================================================================
-        // FIX #1b: TextPostProcess patch với HarmonyTargetMethod để patch private method
+        // FIX #1b: TextPostProcess patch using HarmonyTargetMethod to target the private method
         // =====================================================================
         [HarmonyPatch]
         private static class TextPostProcess_Patch
@@ -307,8 +307,8 @@ namespace SonOfCompany_CustomPatches.Items
         }
 
         // =====================================================================
-        // FIX #2: ParsePlayerSentence Prefix — xử lý lệnh "execution" / "execution bullet"
-        // trực tiếp để không phụ thuộc vào allKeywords bị mod khác override
+        // FIX #2: ParsePlayerSentence Prefix - handle "execution" / "execution bullet" directly
+        // so it never breaks if another mod overrides Terminal.allKeywords.
         // =====================================================================
         [HarmonyPatch(typeof(Terminal), "ParsePlayerSentence")]
         [HarmonyPrefix]
@@ -326,12 +326,12 @@ namespace SonOfCompany_CustomPatches.Items
             }
             catch { return true; }
 
-            // Chỉ can thiệp khi người chơi nhập "execution" hoặc "execution bullet"
+            // Only intercept when the player enters "execution" or "execution bullet"
             if (!inputText.StartsWith("execution")) return true;
 
             if (ExecutionBulletItemRef == null) return true;
 
-            // Tìm index trong buyableItemsList
+            // Find Execution Bullet index inside buyableItemsList
             int execIndex = -1;
             for (int i = 0; i < __instance.buyableItemsList.Length; i++)
             {
@@ -345,7 +345,7 @@ namespace SonOfCompany_CustomPatches.Items
 
             if (execIndex < 0)
             {
-                // Bullet chưa có trong list hiện tại — hiển thị thông báo lỗi
+                // Bullet not present in store list - show unavailability message
                 TerminalNode errorNode = ScriptableObject.CreateInstance<TerminalNode>();
                 errorNode.displayText = "\nExecution Bullet is currently unavailable in the store.\n\n";
                 errorNode.clearPreviousText = true;
@@ -355,7 +355,7 @@ namespace SonOfCompany_CustomPatches.Items
 
             int cost = ExecutionBulletItemRef.creditsWorth;
 
-            // Tạo confirmation node giống như khi mua item thông thường
+            // Build a standard confirmation node matching vanilla item orders
             TerminalNode confirmNode = ScriptableObject.CreateInstance<TerminalNode>();
             confirmNode.displayText = $"\nYou have requested to order Execution Bullet.\n" +
                                       $"Total cost of these items is * {cost}.\n\n" +
@@ -366,7 +366,7 @@ namespace SonOfCompany_CustomPatches.Items
             confirmNode.itemCost = cost;
             confirmNode.isConfirmationNode = true;
 
-            // Tìm confirmNode và denyNode từ keyword "confirm"/"deny" đã có
+            // Reuse confirm/deny node templates from existing Terminal keywords
             TerminalKeyword confirmKw = Array.Find(__instance.terminalNodes.allKeywords,
                 k => k != null && k.word == "confirm");
             TerminalKeyword denyKw = Array.Find(__instance.terminalNodes.allKeywords,
@@ -396,7 +396,8 @@ namespace SonOfCompany_CustomPatches.Items
         }
 
         // =====================================================================
-        // Terminal.Start Postfix — patch danh sách store một lần duy nhất
+        // Terminal.Start Postfix - patch store items once per Terminal instance
+        // (supports re-entering a save after quitting to the main menu).
         // =====================================================================
         [HarmonyPatch(typeof(Terminal), "Start")]
         [HarmonyPostfix]
@@ -422,7 +423,7 @@ namespace SonOfCompany_CustomPatches.Items
             List<Item> buyables = new List<Item>(terminal.buyableItemsList);
             int originalCount = buyables.Count;
 
-            // --- 1. Xóa toàn bộ tàn dư BetterArmory (Assault Rifle, v.v.) ---
+            // --- 1. Remove any BetterArmory remnants (Assault Rifle, MX16, etc.) ---
             int removedAR = buyables.RemoveAll(it =>
                 it != null && (
                     it.itemName.Equals("Assault Rifle", StringComparison.OrdinalIgnoreCase) ||
@@ -433,7 +434,7 @@ namespace SonOfCompany_CustomPatches.Items
             if (removedAR > 0)
                 CustomPatchesPlugin.Log.LogInfo($"[ItemRegistry] Removed {removedAR} Assault Rifle entry/entries from store.");
 
-            // --- 2. Xóa BetterArmory Revolver khỏi store (CHỈ GIỮ LẠI Piggy Revolver) ---
+            // --- 2. Remove non-Piggy Revolver entries from store (keep only Piggy Revolver) ---
             int removedBARev = buyables.RemoveAll(it =>
             {
                 if (it == null) return false;
@@ -450,7 +451,7 @@ namespace SonOfCompany_CustomPatches.Items
                 return false;
             });
 
-            // --- 3. Tìm Revolver Ammo / Bullet để tạo Execution Bullet ($9999) trước khi xóa đạn thường ---
+            // --- 3. Locate base Revolver Ammo/Bullet to clone Execution Bullet ($9999) before removing standard ammo ---
             Func<Item, bool> isRevAmmo = it =>
             {
                 if (it == null || string.IsNullOrEmpty(it.itemName)) return false;
@@ -498,7 +499,7 @@ namespace SonOfCompany_CustomPatches.Items
                 buyables.Add(ExecutionBulletItemRef);
             }
 
-            // Tìm Shell Item để đảm bảo drop dưới dạng scrap sau này
+            // Locate Shotgun Shell item so it can be injected into moon scrap pools later
             foreach (var it in buyables)
             {
                 if (it != null && (it.itemName.Equals("Shell", StringComparison.OrdinalIgnoreCase) || it.itemName.ToLower().Contains("shotgun shell")))
@@ -513,23 +514,23 @@ namespace SonOfCompany_CustomPatches.Items
                 ShotgunShellItemRef = Array.Find(allItems, it => it != null && it.itemName != null && (it.itemName.Equals("Shell", StringComparison.OrdinalIgnoreCase) || it.itemName.ToLower().Contains("shotgun shell")));
             }
 
-            // --- 4. Xóa Revolver bullet, Magazine, Shell, Jet Wings khỏi store ---
+            // --- 4. Remove standard Revolver bullet, Magazine, Shell, and Jet Wings from store ---
             int removedAmmoAndWings = buyables.RemoveAll(it =>
             {
                 if (it == null) return false;
                 string lower = it.itemName.ToLower().Trim();
 
-                // Đạn thường của Revolver
+                // Standard Revolver ammo/bullets
                 if (lower.Contains("revolver") && lower.Contains("ammo"))
                     return true;
                 if (lower.Equals("revolver bullet", StringComparison.OrdinalIgnoreCase) || lower.Equals("bullet", StringComparison.OrdinalIgnoreCase))
                     return true;
 
-                // Magazine của Rifle
+                // Rifle Magazine
                 if (lower.Contains("magazine") || lower.Contains("mag"))
                     return true;
 
-                // Shell của Shotgun
+                // Shotgun Shell
                 if (lower.Equals("shell") || lower.Contains("shotgun shell"))
                     return true;
 
@@ -541,7 +542,7 @@ namespace SonOfCompany_CustomPatches.Items
             });
             CustomPatchesPlugin.Log.LogInfo($"[ItemRegistry] Removed {removedAmmoAndWings} items from store (Revolver bullet, Magazine, Shell, Jet Wings).");
 
-            // --- 5. Đặt giá vũ khí ---
+            // --- 5. Set custom store weapon prices ---
             foreach (var it in buyables)
             {
                 if (it == null) continue;
@@ -576,7 +577,7 @@ namespace SonOfCompany_CustomPatches.Items
                 }
             }
 
-            // --- 6. Đảm bảo Piggy Rifle (M4) có trong store: Đổi tên thành "M16A Rifle", giá $999 ---
+            // --- 6. Ensure Piggy Rifle (M4) is in store: rename to "M16A Rifle", price $999 ---
             Item rifleItem = buyables.Find(it =>
                 it != null && (
                     it.itemName.Equals("M16A Rifle", StringComparison.OrdinalIgnoreCase) ||
@@ -634,7 +635,7 @@ namespace SonOfCompany_CustomPatches.Items
 
             terminal.buyableItemsList = buyables.ToArray();
 
-            // Cập nhật itemSalesPercentages — KHÔNG cắt ngắn, chỉ mở rộng nếu cần
+            // Resize itemSalesPercentages without truncating existing entries
             int neededSalesLen = terminal.buyableItemsList.Length + (terminal.buyableVehicles != null ? terminal.buyableVehicles.Length : 0);
             if (terminal.itemSalesPercentages == null || terminal.itemSalesPercentages.Length < neededSalesLen)
             {
@@ -648,10 +649,10 @@ namespace SonOfCompany_CustomPatches.Items
                 terminal.itemSalesPercentages = newSales;
             }
 
-            // --- 7. Đồng bộ toàn bộ Buy Nouns & Indices ---
+            // --- 7. Synchronize all Buy Nouns, indices, and prices ---
             SyncTerminalBuyNodes(terminal);
 
-            CustomPatchesPlugin.Log.LogInfo($"[ItemRegistry] Store patched successfully: {originalCount} → {buyables.Count} items.");
+            CustomPatchesPlugin.Log.LogInfo($"[ItemRegistry] Store patched successfully: {originalCount} -> {buyables.Count} items.");
         }
 
         private static void SyncTerminalBuyNodes(Terminal terminal)
@@ -663,7 +664,7 @@ namespace SonOfCompany_CustomPatches.Items
 
             List<CompatibleNoun> nounsList = new List<CompatibleNoun>(buyKeyword.compatibleNouns);
 
-            // Tìm index của M16A Rifle trong buyableItemsList
+            // Find M16A Rifle index inside buyableItemsList
             int m16Index = -1;
             int m16Cost = 999;
             for (int i = 0; i < terminal.buyableItemsList.Length; i++)
@@ -677,7 +678,7 @@ namespace SonOfCompany_CustomPatches.Items
                 }
             }
 
-            // Tìm index của Execution Bullet trong buyableItemsList
+            // Find Execution Bullet index inside buyableItemsList
             int execIndex = -1;
             int execCost = 9999;
             for (int i = 0; i < terminal.buyableItemsList.Length; i++)
@@ -691,7 +692,7 @@ namespace SonOfCompany_CustomPatches.Items
                 }
             }
 
-            // Cập nhật buyItemIndex cho các nouns đã có
+            // Update buyItemIndex and itemCost for all existing buy nouns
             for (int cnIdx = 0; cnIdx < nounsList.Count; cnIdx++)
             {
                 var cn = nounsList[cnIdx];
@@ -736,7 +737,7 @@ namespace SonOfCompany_CustomPatches.Items
                 }
             }
 
-            // Đảm bảo có các alias keyword cho M16A Rifle: "m16", "m16a", "m16a4"
+            // Ensure alias keywords exist for M16A Rifle: "m16", "m16a", "m16a4"
             if (m16Index >= 0)
             {
                 CompatibleNoun templateCn = nounsList.Find(n => n?.noun?.word == "rifle" || n?.noun?.word == "m16a");
@@ -786,7 +787,7 @@ namespace SonOfCompany_CustomPatches.Items
                 var scrapList = __instance.currentLevel.spawnableScrap;
                 if (scrapList == null) return;
 
-                // 1. Đảm bảo Shell có trong danh sách scrap với rarity = 50
+                // 1. Ensure Shotgun Shell is present in moon scrap pool with rarity 50
                 if (ShotgunShellItemRef != null)
                 {
                     var existing = scrapList.Find(s => s != null && s.spawnableItem != null && (s.spawnableItem == ShotgunShellItemRef || s.spawnableItem.itemName.Equals("Shell", StringComparison.OrdinalIgnoreCase)));
@@ -801,7 +802,7 @@ namespace SonOfCompany_CustomPatches.Items
                     }
                 }
 
-                // 2. Đảm bảo Revolver Ammo & Rifle Mag có rarity = 70
+                // 2. Ensure Revolver Ammo & Rifle Magazine have rarity 70 in moon scrap pool
                 foreach (var s in scrapList)
                 {
                     if (s == null || s.spawnableItem == null || string.IsNullOrEmpty(s.spawnableItem.itemName)) continue;
@@ -816,7 +817,7 @@ namespace SonOfCompany_CustomPatches.Items
                     }
                 }
 
-                // 3. Khởi tạo Broken Revolver scrap item ($31 - $91) và thay thế toàn bộ Revolver scrap trên moon
+                // 3. Create Broken Revolver scrap item ($31 - $91) and replace standard Revolver scrap on moons
                 if (BrokenRevolverItemRef == null)
                 {
                     Item[] allItems = Resources.FindObjectsOfTypeAll<Item>();
@@ -912,7 +913,7 @@ namespace SonOfCompany_CustomPatches.Items
         }
 
         // ---------------------------------------------------------
-        // FIX LỖI GIÁ 2880: CHẶN REGEX \d+ NHẬN SỐ "16" TRONG "M16" LÀ SỐ LƯỢNG MUA
+        // FIX $2880 PRICE BUG: prevent vanilla \d+ regex from parsing "16" inside "M16" as purchase quantity
         // ---------------------------------------------------------
         [HarmonyPatch(typeof(Terminal), "ParsePlayerSentence")]
         [HarmonyPostfix]
@@ -929,7 +930,7 @@ namespace SonOfCompany_CustomPatches.Items
 
             string lower = text.ToLower().Trim();
 
-            // Nếu câu lệnh nhập vào chứa m16, m16a, m16a4
+            // When the entered command contains m16, m16a, or m16a4, strip the weapon token before parsing quantity
             if (lower.Contains("m16"))
             {
                 string sanitized = Regex.Replace(lower, @"\bm16a4\b|\bm16a\b|\bm16\b|\brifle\b|\bbuy\b", "", RegexOptions.IgnoreCase).Trim();
@@ -955,7 +956,7 @@ namespace SonOfCompany_CustomPatches.Items
             }
         }
 
-        // Xử lý lệnh mua "Larger Belt Slot" trong Terminal
+        // Re-apply store patch if another mod re-added Jet Wings or altered Zappinator price after Terminal.Start
         [HarmonyPatch(typeof(Terminal), "BeginUsingTerminal")]
         [HarmonyPostfix]
         private static void Terminal_BeginUsingTerminal_Postfix(Terminal __instance)

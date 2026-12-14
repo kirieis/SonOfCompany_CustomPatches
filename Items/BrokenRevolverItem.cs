@@ -41,7 +41,8 @@ namespace SonOfCompany_CustomPatches.Items
             }
         }
 
-        // Dedicated dummy methods (separate from normal RevolverItem) — all no-op
+        // Dedicated dummy methods (separate from normal RevolverItem) - all no-op by design so
+        // any external inspection or reflection call cannot trigger real revolver cylinder/reload behavior.
         public void BrokenReload() { }
         public void BrokenOpenCylinder() { }
         public void BrokenCloseCylinder() { }

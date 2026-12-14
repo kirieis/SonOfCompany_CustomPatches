@@ -8,9 +8,9 @@ using UnityEngine;
 namespace SonOfCompany_CustomPatches.Patches
 {
     /// <summary>
-    /// Khi mua Revolver hoặc M16A Rifle từ Store:
-    /// - Revolver được nạp sẵn 6 viên đạn (full cylinder).
-    /// - M16A Rifle được nạp sẵn 30 viên đạn + ItemDropship drop thêm 1 Magazine dự phòng.
+    /// Pre-loads purchased weapons delivered via ItemDropship:
+    /// - Purchased Revolver arrives with 6 bullets loaded (full cylinder).
+    /// - Purchased M16A Rifle arrives with 30 bullets loaded plus 1 bonus Magazine spawned at the dropship.
     /// </summary>
     [HarmonyPatch]
     public static class DropshipAmmoPatches
@@ -117,7 +117,8 @@ namespace SonOfCompany_CustomPatches.Patches
             }
         }
 
-        // Client-side sync: nếu Revolver/M4 mới spawn ngay tại ItemDropship khi tàu vừa mở cửa, set full ammo trên client
+        // Client-side sync: if a newly spawned Revolver/M4 appears right next to an already-landed ItemDropship,
+        // initialize its loaded ammo count on the client as well so HUD/inspect UI stays in sync.
         [HarmonyPatch(typeof(RevolverItem), "Start")]
         [HarmonyPostfix]
         private static void RevolverItem_Start_Postfix(RevolverItem __instance)

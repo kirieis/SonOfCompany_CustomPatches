@@ -8,7 +8,7 @@ namespace SonOfCompany_CustomPatches.Patches
     [HarmonyPatch]
     public static class MemoryLeakFixes
     {
-        // Chỉ chạy dọn dẹp bộ nhớ (garbage collection & unload unused assets) khi ship cất cánh rời khỏi moon
+        // Trigger garbage collection and unload unused assets only between rounds (when ship leaves or round ends) to prevent memory leaks without mid-round hitches.
         [HarmonyPatch(typeof(StartOfRound), "ShipHasLeft")]
         [HarmonyPostfix]
         private static void StartOfRound_ShipHasLeft_Postfix()

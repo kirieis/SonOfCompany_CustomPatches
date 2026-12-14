@@ -12,7 +12,8 @@ namespace SonOfCompany_CustomPatches.Patches
     public static class LethalRpgPatches
     {
         // ---------------------------------------------------------
-        // 4.1 & 4.2 CÔNG THỨC MỚI - CẤP SỐ CỘNG VỚI i TĂNG DẦN
+        // 4.1 & 4.2 PROGRESSIVE STRENGTH CAPACITY FORMULA
+        // Formula: Strength(L) = 5 + L * i0 + L * (L - 1) lb
         // ---------------------------------------------------------
         public static float CalculateStrengthCapacity(int level)
         {
@@ -34,7 +35,7 @@ namespace SonOfCompany_CustomPatches.Patches
         }
 
         // ---------------------------------------------------------
-        // 4.3 WEIGHT PENALTY - CHỈ TÍNH PHẦN VƯỢT MỨC
+        // 4.3 WEIGHT PENALTY - ONLY COUNT WEIGHT EXCEEDING STRENGTH CAPACITY
         // ---------------------------------------------------------
         [HarmonyPatch(typeof(RpgState), "AdjustCarryWeight")]
         public static class RpgState_AdjustCarryWeight_Patch
@@ -101,14 +102,14 @@ namespace SonOfCompany_CustomPatches.Patches
                     strDef.Params = Array.Empty<SkillParam>();
                 }
 
-                // Marksman UI: Áp dụng lên mọi items thuộc dạng gun
+                // Marksman UI: applies to all firearms (Shotgun, Revolver, M16A Rifle)
                 var marksmanDef = Upgrades.Get(UpgradeType.Marksman);
                 if (marksmanDef != null)
                 {
                     marksmanDef.Description = "Reload all guns faster (Shotgun, Revolver, Rifle).";
                 }
 
-                // Brawler UI: Áp dụng lên toàn bộ vũ khí cận chiến (Shovel, Knife, Axe, v.v.)
+                // Brawler UI: applies to all melee weapons (Shovel, Sign, Knife, Axe, etc.)
                 var brawlerDef = Upgrades.Get(UpgradeType.Brawler);
                 if (brawlerDef != null)
                 {
@@ -129,7 +130,7 @@ namespace SonOfCompany_CustomPatches.Patches
                     CustomPatchesPlugin.Log.LogInfo("[LethalRPG] Applied +25 XP requirement to all Unique and Ultimate skills.");
                 }
 
-                // Trained Eyes: đổi prerequisite sang Sharp Eyes Lv5
+                // Trained Eyes: set prerequisite to Sharp Eyes Lv5
                 UpdateTrainedEyesPrerequisite();
             }
             catch (Exception ex)
@@ -185,7 +186,7 @@ namespace SonOfCompany_CustomPatches.Patches
             }
         }
 
-        // Đảm bảo Max Level có thể config được
+        // Ensure Strength max level respects custom plugin configuration
         [HarmonyPatch(typeof(Upgrades), "Leveled")]
         public static class Upgrades_Leveled_StrengthPatch
         {
@@ -247,7 +248,8 @@ namespace SonOfCompany_CustomPatches.Patches
             }
         }
 
-        // Bù thêm 50% còn lại cho Knife để ngang với Shovel (vì vanilla LethalRPG chỉ tăng 50% cho Knife)
+        // Add the remaining 50% Brawler bonus to Knife so it matches Shovel's full 100% scaling
+        // (vanilla LethalRPG only applies 50% of BrawlerBonus to KnifeItem).
         [HarmonyPatch(typeof(KnifeItem), "HitKnife")]
         public static class KnifeItem_HitKnife_FullBrawlerPatch
         {
@@ -260,7 +262,7 @@ namespace SonOfCompany_CustomPatches.Patches
                     if (player != null)
                     {
                         float bonus = RpgState.BrawlerBonus(player);
-                        // LethalRPG already added 0.5f * bonus. We add the remaining 0.5f * bonus so Knife reaches 1.0f bonus (ngang shovel)
+                        // LethalRPG already added 0.5f * bonus; add the remaining 0.5f * bonus so Knife reaches 1.0f (equal to Shovel)
                         int remainingBonus = (int)Math.Round(0.5f * bonus);
                         if (remainingBonus > 0)
                         {
@@ -275,8 +277,8 @@ namespace SonOfCompany_CustomPatches.Patches
 
         // ---------------------------------------------------------
         // CUSTOM SKILLS: SHARP EYES (BODY)
-        // UpgradeType 52 — không mutate static readonly Upgrades.All
-        // mà patch trực tiếp Upgrades.Get / OnPage / Find + RpgSettings.For / ToSettings
+        // UpgradeType 52 - do not mutate static readonly Upgrades.All;
+        // instead patch Upgrades.Get / OnPage / Find and RpgSettings.For / ToSettings directly.
         // ---------------------------------------------------------
         public const UpgradeType SharpEyesType = (UpgradeType)52;
 
@@ -323,8 +325,8 @@ namespace SonOfCompany_CustomPatches.Patches
             };
         }
 
-        // ——— Bước 1: Patch RpgConfig.ToSettings Postfix để thêm Sharp Eyes vào RpgSettings.Upgrades[52]
-        // và cập nhật Trained Eyes RequiredLevel = 5 ———
+        // Step 1: Patch RpgConfig.ToSettings Postfix to inject Sharp Eyes at RpgSettings.Upgrades[52]
+        // and update Trained Eyes RequiredLevel = 5.
         [HarmonyPatch]
         public static class RpgConfig_ToSettings_SharpEyesPatch
         {
@@ -362,7 +364,7 @@ namespace SonOfCompany_CustomPatches.Patches
                         arr[idx] = BuildSharpEyesSettings();
                     }
 
-                    // Cập nhật Trained Eyes RequiredLevel = 5 trong settings runtime
+                    // Update Trained Eyes RequiredLevel = 5 in runtime settings
                     int trainedIdx = (int)UpgradeType.TrainedEyes; // 44
                     if (arr.Length > trainedIdx && arr[trainedIdx] != null)
                     {
@@ -376,7 +378,7 @@ namespace SonOfCompany_CustomPatches.Patches
             }
         }
 
-        // ——— Bước 2: Patch RpgSettings.For() để trả về settings cho index 52 ———
+        // Step 2: Patch RpgSettings.For() to return Sharp Eyes settings for index 52
         [HarmonyPatch(typeof(RpgSettings), "For")]
         public static class RpgSettings_For_SharpEyesPatch
         {
@@ -396,7 +398,7 @@ namespace SonOfCompany_CustomPatches.Patches
             }
         }
 
-        // ——— Bước 3: Patch Upgrades.Get() để trả về Sharp Eyes def ———
+        // Step 3: Patch Upgrades.Get() to return the Sharp Eyes UpgradeDef
         [HarmonyPatch(typeof(Upgrades), "Get")]
         public static class Upgrades_Get_SharpEyesPatch
         {
@@ -410,9 +412,9 @@ namespace SonOfCompany_CustomPatches.Patches
             }
         }
 
-        // ——— Bước 4: Patch Upgrades.OnPage() để Sharp Eyes xuất hiện trong tab BODY ———
-        // KHÔNG dùng IsEnabled guard vì Sharp Eyes là skill custom (index 52) chưa trong Upgrades.All
-        // Luôn thêm vào Body list nếu chưa có
+        // Step 4: Patch Upgrades.OnPage() so Sharp Eyes appears on the BODY tab.
+        // Do not guard with IsEnabled because index 52 is custom and not in Upgrades.All;
+        // always append it to the Body list if missing.
         [HarmonyPatch(typeof(Upgrades), "OnPage")]
         public static class Upgrades_OnPage_SharpEyesPatch
         {
@@ -427,7 +429,7 @@ namespace SonOfCompany_CustomPatches.Patches
             }
         }
 
-        // ——— Bước 5: Patch Upgrades.Find() để hỗ trợ terminal/command nếu gọi tới ———
+        // Step 5: Patch Upgrades.Find() so terminal/chat skill lookup resolves Sharp Eyes aliases
         [HarmonyPatch(typeof(Upgrades), "Find")]
         public static class Upgrades_Find_SharpEyesPatch
         {
@@ -445,8 +447,8 @@ namespace SonOfCompany_CustomPatches.Patches
 
         // ---------------------------------------------------------
         // SHARP EYES FOG EFFECT — Postfix TrainedEyes.Factor
-        // Thêm fog visibility bonus từ Sharp Eyes vào kết quả Factor
-        // (Factor >= 1 = nhìn xa hơn N lần; thêm sharpLv * fogPer)
+        // Add Sharp Eyes fog visibility bonus into TrainedEyes.Factor
+        // (Factor >= 1 scales view distance; adds sharpLv * fogPer).
         // ---------------------------------------------------------
         [HarmonyPatch]
         public static class TrainedEyes_Factor_SharpEyesPatch
@@ -473,8 +475,8 @@ namespace SonOfCompany_CustomPatches.Patches
         }
 
         // ---------------------------------------------------------
-        // SHARP EYES FOG TICK — Cho phép fog thinning chạy ngay cả khi
-        // player chưa có Trained Eyes (chỉ cần có Sharp Eyes >= 1)
+        // SHARP EYES FOG TICK - Allow fog thinning to run even before the player
+        // unlocks Trained Eyes (as long as Sharp Eyes >= 1).
         // ---------------------------------------------------------
         [HarmonyPatch]
         public static class TrainedEyes_Tick_SharpEyesPatch
@@ -510,7 +512,7 @@ namespace SonOfCompany_CustomPatches.Patches
         }
 
         // ---------------------------------------------------------
-        // TEAM BUDGET: +50% OVERTIME BONUS (cùng với 50% Surplus từ config)
+        // TEAM BUDGET: +50% OVERTIME BONUS (combined with 50% SurplusShare in config)
         // ---------------------------------------------------------
         [HarmonyPatch(typeof(TimeOfDay), "SyncNewProfitQuotaClientRpc")]
         public static class TimeOfDay_SyncNewProfitQuota_OvertimeBudgetPatch

@@ -10,9 +10,9 @@ using UnityEngine;
 namespace SonOfCompany_CustomPatches.Patches
 {
     /// <summary>
-    /// Điều chỉnh ResolutionAdjust (Miles.ResolutionAdjust):
-    /// - Thêm 1 mức resolution ở giữa Vanilla (860) và HD (1280): 1070x647.
-    /// - Giới hạn resolution tối đa ở Full HD (1920x1161 / 1080p), ẩn các mức > 1920 (như 2560x1548).
+    /// Customizes Miles.ResolutionAdjust's Pixel Resolution dropdown:
+    /// - Inserts a 1070x647 (Mid) preset between Vanilla (860x520) and HD (1280x774).
+    /// - Caps maximum selectable resolution at Full HD (1920x1161) and removes options wider than 1920px.
     /// </summary>
     [HarmonyPatch]
     public static class ResolutionAdjustPatches

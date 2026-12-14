@@ -26,7 +26,7 @@ namespace SonOfCompany_CustomPatches.Patches
                     quotaHPScaling = TimeOfDay.Instance.timesFulfilledQuota / 3;
                 }
 
-                // Spore Lizard (PufferAI) có HP = 30 hits
+                // Spore Lizard (PufferAI) uses a custom base HP of 30 hits plus quota scaling
                 if (__instance is PufferAI || __instance.GetType().Name == "PufferAI")
                 {
                     __instance.enemyHP = 30 + quotaHPScaling;
@@ -34,7 +34,7 @@ namespace SonOfCompany_CustomPatches.Patches
                     return;
                 }
 
-                // Mọi monster khác tăng += 1 HP mỗi khi hoàn thành 3 quota
+                // Every other monster gains +1 base HP per 3 fulfilled quotas
                 if (quotaHPScaling > 0)
                 {
                     int oldHP = __instance.enemyHP;

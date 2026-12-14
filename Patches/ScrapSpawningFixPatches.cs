@@ -12,16 +12,13 @@ namespace SonOfCompany_CustomPatches.Patches
     /// <summary>
     /// Fixes two vanilla bugs:
     ///
-    /// BUG 1 — "Scrap Anomaly" (all items identical):
+    /// BUG 1 - "Scrap Anomaly" (all items identical):
     ///   In RoundManager.SpawnScrapInLevel() there is a 4% chance (AnomalyRandom.Next(0,500) <= 20)
     ///   that sets EVERY spawned item to the same scrap type (the "jackpot anomaly").
-    ///   We disable this by shuffling the ScrapToSpawn list after the method body finishes
-    ///   building it, but before items are instantiated — if the list is homogeneous we
-    ///   re-roll it using the same weighted index logic.
-    ///   We use a Prefix to set increasedScrapSpawnRateIndex = -1 AND hijack AnomalyRandom
+    ///   We prevent this by setting increasedScrapSpawnRateIndex = -1 and wrapping AnomalyRandom
     ///   so the anomaly roll always returns a value > 20.
     ///
-    /// BUG 2 — "Scrap value $0 / blank scan":
+    /// BUG 2 - "Scrap value $0 / blank scan":
     ///   RoundManager.waitForScrapToSpawnToSync() waits 11 seconds before calling
     ///   SyncScrapValuesClientRpc(). If the round ends or items are picked up before that,
     ///   they show $0 and the performance report shows Collected: 0.
@@ -29,9 +26,9 @@ namespace SonOfCompany_CustomPatches.Patches
     /// </summary>
     public static class ScrapSpawningFixPatches
     {
-        // ─────────────────────────────────────────────────────────────────────
+        // ---------------------------------------------------------------------
         // FIX 1: Prevent scrap anomaly (all-same-item jackpot)
-        // ─────────────────────────────────────────────────────────────────────
+        // ---------------------------------------------------------------------
 
         [HarmonyPatch(typeof(RoundManager), "SpawnScrapInLevel")]
         [HarmonyPrefix]
@@ -109,9 +106,9 @@ namespace SonOfCompany_CustomPatches.Patches
             }
         }
 
-        // ─────────────────────────────────────────────────────────────────────
+        // ---------------------------------------------------------------------
         // FIX 2: Instant scrap value sync (remove 11-second delay)
-        // ─────────────────────────────────────────────────────────────────────
+        // ---------------------------------------------------------------------
 
         [HarmonyPatch(typeof(RoundManager), "waitForScrapToSpawnToSync")]
         [HarmonyPrefix]
@@ -146,9 +143,9 @@ namespace SonOfCompany_CustomPatches.Patches
             }
         }
 
-        // ─────────────────────────────────────────────────────────────────────
+        // ---------------------------------------------------------------------
         // FIX 3: Ensure scan node always shows value after SyncScrapValuesClientRpc
-        // ─────────────────────────────────────────────────────────────────────
+        // ---------------------------------------------------------------------
 
         [HarmonyPatch(typeof(RoundManager), "SyncScrapValuesClientRpc")]
         [HarmonyPostfix]
@@ -188,9 +185,9 @@ namespace SonOfCompany_CustomPatches.Patches
             }
         }
 
-        // ─────────────────────────────────────────────────────────────────────
+        // ---------------------------------------------------------------------
         // Helper: a System.Random wrapper that blocks the anomaly roll
-        // ─────────────────────────────────────────────────────────────────────
+        // ---------------------------------------------------------------------
 
         /// <summary>
         /// A wrapper around System.Random that returns 500 for the very first
@@ -221,7 +218,7 @@ namespace SonOfCompany_CustomPatches.Patches
                 if (!_anomalyConsumed && minValue == 0 && maxValue == 500)
                 {
                     _anomalyConsumed = true;
-                    CustomPatchesPlugin.Log.LogInfo("[ScrapFix] Blocked scrap anomaly roll → returning 500 (safe).");
+                    CustomPatchesPlugin.Log.LogInfo("[ScrapFix] Blocked scrap anomaly roll -> returning 500 (safe).");
                     return 500;
                 }
                 return Inner.Next(minValue, maxValue);
@@ -234,9 +231,9 @@ namespace SonOfCompany_CustomPatches.Patches
                 => Inner.NextBytes(buffer);
         }
 
-        // ─────────────────────────────────────────────────────────────────────
+        // ---------------------------------------------------------------------
         // 50% CHANCE CASINO AT COMPANY BUILDING (GORDION), RESETS PER QUOTA
-        // ─────────────────────────────────────────────────────────────────────
+        // ---------------------------------------------------------------------
         [HarmonyPatch]
         public static class Casino50PercentChancePatch
         {

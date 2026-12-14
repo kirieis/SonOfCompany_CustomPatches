@@ -61,7 +61,7 @@ namespace SonOfCompany_CustomPatches.Patches
         [HarmonyPrefix]
         private static bool BeetleBullAI_get_RamDamage_Prefix(ref int __result)
         {
-            __result = 90; // Luôn gây 90 sát thương khi ram trúng người chơi
+            __result = 90; // Always deal 90 damage when ramming a player
             return false;
         }
 
@@ -69,12 +69,12 @@ namespace SonOfCompany_CustomPatches.Patches
         [HarmonyPrefix]
         private static bool BeetleBullAI_get_ChargeSpeed_Prefix(ref float __result)
         {
-            __result = 8.75f; // +25% tốc độ húc (gốc là 7.0f)
+            __result = 8.75f; // +25% charge speed over base 7.0f
             return false;
         }
 
         // ---------------------------------------------------------
-        // 2. THIẾT LẬP MÁU (HITS) BAN ĐẦU CHO CÁC MOB KHÁC TRONG ANOMALIES
+        // 2. INITIAL BASE HP (HITS) FOR CUSTOM ANOMALIES MONSTERS
         // ---------------------------------------------------------
         [HarmonyPatch(typeof(EnemyAI), "Start")]
         [HarmonyPostfix]
@@ -111,7 +111,7 @@ namespace SonOfCompany_CustomPatches.Patches
         }
 
         // ---------------------------------------------------------
-        // 3. XỬ LÝ HIT ENEMY: UNKILLABLE & KILLABLE ĐÚNG QUY CHUẨN
+        // 3. ENEMY HIT & IMMORTALITY ENFORCEMENT
         // ---------------------------------------------------------
         [HarmonyPatch(typeof(EnemyAI), "HitEnemy")]
         [HarmonyPrefix]
@@ -122,7 +122,7 @@ namespace SonOfCompany_CustomPatches.Patches
 
             string typeName = __instance.GetType().FullName ?? "";
 
-            // CÁC MOB UNKILLABLE: Passenger, Snipjack, Simon Says, Hushdoll
+            // Unkillable anomalies: Passenger (Poltergeist), Snipjack (ScissorsCreature), Simon Says, Hushdoll (CreepyDoll)
             if (typeName.Contains("PoltergeistAI") || __instance is Y4NGZPoltergeist.AI.PoltergeistAI ||
                 typeName.Contains("ScissorsCreatureAI") || __instance is Y4NGZScissorsCreature.ScissorsCreatureAI ||
                 typeName.Contains("SimonSaysAI") || __instance is SimonSays.AI.SimonSaysAI ||
@@ -135,7 +135,7 @@ namespace SonOfCompany_CustomPatches.Patches
             return true;
         }
 
-        // Đảm bảo Passenger, Snipjack, Simon Says, Hushdoll không thể bị gọi KillEnemy
+        // Ensure Passenger, Snipjack, Simon Says, and Hushdoll cannot be killed via KillEnemy unless Execution Bullet is active
         [HarmonyPatch(typeof(EnemyAI), "KillEnemy")]
         [HarmonyPrefix]
         private static bool EnemyAI_KillEnemy_Prefix(EnemyAI __instance)

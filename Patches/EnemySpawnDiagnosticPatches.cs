@@ -6,7 +6,8 @@ using HarmonyLib;
 namespace SonOfCompany_CustomPatches.Patches
 {
     /// <summary>
-    /// Diagnostic: Xuất danh sách monster spawn của từng moon và log quá trình chọn random quái trong interior.
+    /// Diagnostic exporter: writes each moon's inside/outside/daytime enemy spawn pools
+    /// and base enemy HP/immortality status to BepInEx/*.txt, and logs indoor vent spawn rolls.
     /// </summary>
     [HarmonyPatch]
     public static class EnemySpawnDiagnosticPatches

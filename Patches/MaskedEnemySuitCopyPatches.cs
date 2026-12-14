@@ -27,7 +27,7 @@ namespace SonOfCompany_CustomPatches.Patches
                 }
             }
 
-            // Sắp xếp deterministically theo playerClientId để tất cả client đồng bộ như nhau
+            // Sort deterministically by playerClientId so Host and all Clients pick the same target index
             list.Sort((a, b) => a.playerClientId.CompareTo(b.playerClientId));
             return list;
         }
@@ -47,7 +47,7 @@ namespace SonOfCompany_CustomPatches.Patches
                 }
                 else
                 {
-                    // Lựa chọn ngẫu nhiên nhưng đồng nhất giữa host và mọi client dựa trên NetworkObjectId
+                    // Deterministic pseudo-random pick across Host and Clients using NetworkObjectId
                     int index = (int)(masked.NetworkObjectId % (ulong)players.Count);
                     targetPlayer = players[index];
                     masked.mimickingPlayer = targetPlayer;
@@ -64,7 +64,7 @@ namespace SonOfCompany_CustomPatches.Patches
                     masked.SetSuit(suitId);
                 }
 
-                // Copy chính xác vật liệu và texture đồ họa (bao gồm MoreSuits và ODST Suit) từ player model
+                // Copy exact materials and textures (including MoreSuits and ODST Suit) from the player model
                 if (targetPlayer.thisPlayerModel != null)
                 {
                     Material[] playerMats = targetPlayer.thisPlayerModel.sharedMaterials;
@@ -84,7 +84,7 @@ namespace SonOfCompany_CustomPatches.Patches
             }
         }
 
-        // 1. Khi Masked Enemy spawn
+        // 1. When a Masked Enemy spawns
         [HarmonyPatch(typeof(MaskedPlayerEnemy), "Start")]
         [HarmonyPostfix]
         private static void MaskedPlayerEnemy_Start_Postfix(MaskedPlayerEnemy __instance)
@@ -92,7 +92,7 @@ namespace SonOfCompany_CustomPatches.Patches
             ApplyPlayerSuitToMasked(__instance);
         }
 
-        // 2. Khi Masked Enemy spawn tự nhiên không có player ban đầu
+        // 2. When a Masked Enemy spawns naturally without an initial mimicked player
         [HarmonyPatch(typeof(MaskedPlayerEnemy), "SetEnemyAsHavingNoPlayerClientRpc")]
         [HarmonyPostfix]
         private static void MaskedPlayerEnemy_SetEnemyAsHavingNoPlayerClientRpc_Postfix(MaskedPlayerEnemy __instance)
@@ -100,7 +100,7 @@ namespace SonOfCompany_CustomPatches.Patches
             ApplyPlayerSuitToMasked(__instance);
         }
 
-        // 3. Đảm bảo vật liệu custom từ MoreSuits/ODST được giữ lại sau SetSuit
+        // 3. Re-apply custom MoreSuits/ODST materials after SetSuit overwrites them
         [HarmonyPatch(typeof(MaskedPlayerEnemy), "SetSuit")]
         [HarmonyPostfix]
         private static void MaskedPlayerEnemy_SetSuit_Postfix(MaskedPlayerEnemy __instance, int suitId)
@@ -117,7 +117,7 @@ namespace SonOfCompany_CustomPatches.Patches
             }
         }
 
-        // 4. Định kỳ kiểm tra trong AI interval nếu chưa có mimickingPlayer
+        // 4. Periodically check during AI intervals in case mimickingPlayer was not yet assigned
         [HarmonyPatch(typeof(MaskedPlayerEnemy), "DoAIInterval")]
         [HarmonyPostfix]
         private static void MaskedPlayerEnemy_DoAIInterval_Postfix(MaskedPlayerEnemy __instance)

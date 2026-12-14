@@ -9,8 +9,9 @@ using UnityEngine;
 namespace SonOfCompany_CustomPatches.Patches
 {
     /// <summary>
-    /// Cho phép cất Magazine (Rifle) và Revolver Bullet (trừ Execution Bullet) vào Utility Belt (BeltBagItem),
-    /// đồng thời cho phép Revolver và M16A Rifle reload trực tiếp từ đạn/băng đạn nằm trong Utility Belt.
+    /// Allows storing Rifle Magazines and standard Revolver Bullets (excluding Execution Bullet)
+    /// inside the Utility Belt (BeltBagItem), and lets the Revolver and M16A Rifle reload directly
+    /// from ammo stored inside the belt without destroying the belt itself.
     /// </summary>
     [HarmonyPatch]
     public static class UtilityBeltAmmoPatches
@@ -44,7 +45,7 @@ namespace SonOfCompany_CustomPatches.Patches
             return IsStandardRevolverBullet(item) || IsRifleMagazine(item);
         }
 
-        // 1. Cho phép bỏ Magazine & Revolver Bullet vào BeltBagItem (Utility Belt)
+        // 1. Allow storing Magazines and standard Revolver Bullets inside BeltBagItem (Utility Belt)
         [HarmonyPatch(typeof(BeltBagItem), "TryAddObjectToBag")]
         [HarmonyPrefix]
         private static void BeltBagItem_TryAddObjectToBag_Prefix(GrabbableObject gObject, out bool __state)
@@ -55,7 +56,7 @@ namespace SonOfCompany_CustomPatches.Patches
                 if (gObject.itemProperties.isScrap)
                 {
                     __state = true;
-                    gObject.itemProperties.isScrap = false; // Tạm thời tắt isScrap để BeltBagItem chấp nhận
+                    gObject.itemProperties.isScrap = false; // Temporarily clear isScrap so BeltBagItem accepts the ammo item
                 }
             }
         }
@@ -70,7 +71,7 @@ namespace SonOfCompany_CustomPatches.Patches
             }
         }
 
-        // 2. Revolver: Tìm đạn trong Utility Belt nếu túi ngoài không có
+        // 2. Revolver: search inside any carried Utility Belt if no loose ammo is found in main slots
         [HarmonyPatch(typeof(RevolverItem), "FindAmmoInInventory")]
         [HarmonyPostfix]
         private static void Revolver_FindAmmo_Postfix(RevolverItem __instance, ref int __result)
@@ -79,7 +80,7 @@ namespace SonOfCompany_CustomPatches.Patches
             if (PiggyPatches.IsBrokenRevolver(__instance)) return;
 
             var state = PiggyPatches.GetRouletteState(__instance);
-            if (state != null && state.isExecutionMode) return; // Execution Revolver không dùng đạn thường trong Utility Belt
+            if (state != null && state.isExecutionMode) return; // Execution Revolver must not reload normal bullets from Utility Belt
 
             var player = __instance.playerHeldBy;
             for (int i = 0; i < player.ItemSlots.Length; i++)
@@ -99,7 +100,7 @@ namespace SonOfCompany_CustomPatches.Patches
             }
         }
 
-        // 3. M4/M16A Rifle: Tìm Magazine trong Utility Belt nếu túi ngoài không có
+        // 3. M4/M16A Rifle: search inside any carried Utility Belt if no loose Magazine is found in main slots
         [HarmonyPatch(typeof(M4Item), "FindAmmoInInventory")]
         [HarmonyPostfix]
         private static void M4_FindAmmo_Postfix(M4Item __instance, ref int __result)
@@ -124,7 +125,7 @@ namespace SonOfCompany_CustomPatches.Patches
             }
         }
 
-        // 4. Chặn DestroyItemInSlot phá hủy nhầm BeltBagItem khi reload từ túi
+        // 4. Intercept DestroyItemInSlotAndSync so reloading from a Utility Belt consumes the stored ammo instead of destroying the belt
         [HarmonyPatch(typeof(PlayerControllerB), "DestroyItemInSlotAndSync")]
         [HarmonyPrefix]
         private static bool DestroyItemInSlotAndSync_Prefix(PlayerControllerB __instance, int itemSlot)
@@ -132,7 +133,7 @@ namespace SonOfCompany_CustomPatches.Patches
             if (__instance == null || itemSlot < 0 || itemSlot >= __instance.ItemSlots.Length) return true;
             if (!(__instance.ItemSlots[itemSlot] is BeltBagItem bag)) return true;
 
-            // Kiểm tra xem có gun nào đang pending reload từ bag này không
+            // Check whether a gun has a pending reload sourced from this BeltBagItem
             object matchedGun = null;
             PendingBeltAmmo matchedPending = null;
             foreach (var kv in _pendingAmmo)
@@ -164,7 +165,7 @@ namespace SonOfCompany_CustomPatches.Patches
                         UnityEngine.Object.Destroy(matchedPending.Ammo.gameObject);
                     }
                 }
-                return false; // Không hủy BeltBagItem!
+                return false; // Keep the BeltBagItem intact!
             }
 
             return true;
