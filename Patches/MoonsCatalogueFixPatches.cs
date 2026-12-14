@@ -143,6 +143,176 @@ namespace SonOfCompany_CustomPatches.Patches
             {
                 CustomPatchesPlugin.Log.LogWarning($"[MoonsFix] Failed to patch DawnLib HideResults lambda: {ex.Message}");
             }
+
+            // Guard MrovLib.ContentManager.Init so a missing buy/confirm node pair on Lobby #2+
+            // never aborts Terminal.Start() (which previously blocked WeatherRegistry.StartupManager.Init,
+            // LethalMoonUnlocks.TerminalStartPatch, ItemRegistryPatches, and MoonsCatalogueFixPatches).
+            try
+            {
+                Type mrovContentMgr = AccessTools.TypeByName("MrovLib.ContentManager");
+                MethodInfo mrovInit = mrovContentMgr != null ? AccessTools.Method(mrovContentMgr, "Init", new Type[] { typeof(Terminal) }) : null;
+                if (mrovInit != null)
+                {
+                    harmony.Patch(
+                        mrovInit,
+                        finalizer: new HarmonyMethod(typeof(MoonsCatalogueFixPatches), nameof(MrovContentManager_Init_Finalizer))
+                    );
+                    CustomPatchesPlugin.Log.LogInfo("[MoonsFix] Patched MrovLib.ContentManager.Init with Terminal.Start abort guard.");
+                }
+            }
+            catch (Exception ex)
+            {
+                CustomPatchesPlugin.Log.LogWarning($"[MoonsFix] Failed to patch MrovLib.ContentManager.Init: {ex.Message}");
+            }
+
+            // Guard Dawn.DawnMoonInfo.GetCurrentWeather against out-of-range TimeOfDay.effects indices
+            // so DynamicMoonCatalogue never throws IndexOutOfRangeException and breaks [planetTime] / [companyBuyingPercent].
+            try
+            {
+                Type dawnMoonInfoType = AccessTools.TypeByName("Dawn.DawnMoonInfo");
+                MethodInfo getCurrentWeather = dawnMoonInfoType != null ? AccessTools.Method(dawnMoonInfoType, "GetCurrentWeather") : null;
+                if (getCurrentWeather != null)
+                {
+                    harmony.Patch(
+                        getCurrentWeather,
+                        prefix: new HarmonyMethod(typeof(MoonsCatalogueFixPatches), nameof(DawnMoonInfo_GetCurrentWeather_Prefix)),
+                        finalizer: new HarmonyMethod(typeof(MoonsCatalogueFixPatches), nameof(DawnMoonInfo_GetCurrentWeather_Finalizer))
+                    );
+                    CustomPatchesPlugin.Log.LogInfo("[MoonsFix] Patched Dawn.DawnMoonInfo.GetCurrentWeather with bounds guard.");
+                }
+            }
+            catch (Exception ex)
+            {
+                CustomPatchesPlugin.Log.LogWarning($"[MoonsFix] Failed to patch DawnMoonInfo.GetCurrentWeather: {ex.Message}");
+            }
+
+            // Guard LethalLevelLoader.TerminalManager.RefreshMoonsCataloguePage against uncaught exceptions
+            // so Terminal.LoadNewNode Postfix chain never aborts before fallback runs.
+            try
+            {
+                Type lllTermMgr = AccessTools.TypeByName("LethalLevelLoader.TerminalManager");
+                MethodInfo refreshMoons = lllTermMgr != null ? AccessTools.Method(lllTermMgr, "RefreshMoonsCataloguePage") : null;
+                if (refreshMoons != null)
+                {
+                    harmony.Patch(
+                        refreshMoons,
+                        finalizer: new HarmonyMethod(typeof(MoonsCatalogueFixPatches), nameof(LLL_RefreshMoonsCataloguePage_Finalizer))
+                    );
+                    CustomPatchesPlugin.Log.LogInfo("[MoonsFix] Patched LethalLevelLoader.TerminalManager.RefreshMoonsCataloguePage with finalizer.");
+                }
+            }
+            catch (Exception ex)
+            {
+                CustomPatchesPlugin.Log.LogWarning($"[MoonsFix] Failed to patch LLL RefreshMoonsCataloguePage: {ex.Message}");
+            }
+
+            // Guard WeatherRegistry StartOfRoundDisablePatch against NRE on lobby disconnect when effects are already destroyed.
+            try
+            {
+                Type wrDisable = AccessTools.TypeByName("WeatherRegistry.Patches.StartOfRoundDisablePatch");
+                MethodInfo disableWeathers = wrDisable != null ? AccessTools.Method(wrDisable, "DisableWeathersPatch") : null;
+                if (disableWeathers != null)
+                {
+                    harmony.Patch(
+                        disableWeathers,
+                        finalizer: new HarmonyMethod(typeof(MoonsCatalogueFixPatches), nameof(SuppressException_Finalizer))
+                    );
+                    CustomPatchesPlugin.Log.LogInfo("[MoonsFix] Patched WeatherRegistry.DisableWeathersPatch with disconnect finalizer.");
+                }
+            }
+            catch (Exception ex)
+            {
+                CustomPatchesPlugin.Log.LogWarning($"[MoonsFix] Failed to patch WeatherRegistry.DisableWeathersPatch: {ex.Message}");
+            }
+        }
+
+        private static Exception MrovContentManager_Init_Finalizer(Exception __exception)
+        {
+            if (__exception != null)
+            {
+                CustomPatchesPlugin.Log.LogWarning($"[MoonsFix] Caught MrovLib.ContentManager.Init error on Lobby reload (preventing Terminal.Start abort): {__exception.Message}");
+                try
+                {
+                    Type mrovContentMgr = AccessTools.TypeByName("MrovLib.ContentManager");
+                    PropertyInfo isInitProp = mrovContentMgr != null ? AccessTools.Property(mrovContentMgr, "IsInitialized") : null;
+                    MethodInfo setter = isInitProp?.GetSetMethod(true);
+                    setter?.Invoke(null, new object[] { true });
+                }
+                catch { }
+            }
+            return null;
+        }
+
+        private static PropertyInfo _pDawnMoonLevel = null;
+
+        private static bool DawnMoonInfo_GetCurrentWeather_Prefix(object __instance, ref object __result)
+        {
+            try
+            {
+                if (__instance == null)
+                {
+                    __result = null;
+                    return false;
+                }
+                if (_pDawnMoonLevel == null)
+                {
+                    _pDawnMoonLevel = AccessTools.Property(__instance.GetType(), "Level");
+                }
+                var lvl = _pDawnMoonLevel?.GetValue(__instance) as SelectableLevel;
+                if (lvl == null)
+                {
+                    __result = null;
+                    return false;
+                }
+                int weatherIdx = (int)lvl.currentWeather;
+                if (weatherIdx == -1)
+                {
+                    __result = null;
+                    return false;
+                }
+                var tod = TimeOfDay.Instance;
+                if (tod == null || tod.effects == null || weatherIdx < 0 || weatherIdx >= tod.effects.Length || tod.effects[weatherIdx] == null)
+                {
+                    __result = null;
+                    return false;
+                }
+            }
+            catch
+            {
+                __result = null;
+                return false;
+            }
+            return true;
+        }
+
+        private static Exception DawnMoonInfo_GetCurrentWeather_Finalizer(Exception __exception, ref object __result)
+        {
+            if (__exception != null)
+            {
+                __result = null;
+                return null;
+            }
+            return null;
+        }
+
+        private static Exception LLL_RefreshMoonsCataloguePage_Finalizer(Exception __exception, ref bool __result)
+        {
+            if (__exception != null)
+            {
+                CustomPatchesPlugin.Log.LogWarning($"[MoonsFix] Caught LLL RefreshMoonsCataloguePage error: {__exception.Message}");
+                __result = true;
+                return null;
+            }
+            return null;
+        }
+
+        private static Exception SuppressException_Finalizer(Exception __exception)
+        {
+            if (__exception != null)
+            {
+                return null;
+            }
+            return null;
         }
 
         // Prevent NullReferenceException on runtime items (like Execution Bullet) that have no DawnItemInfo
