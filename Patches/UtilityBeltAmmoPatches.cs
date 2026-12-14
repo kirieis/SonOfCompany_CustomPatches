@@ -12,6 +12,7 @@ namespace SonOfCompany_CustomPatches.Patches
     /// Cho phép cất Magazine (Rifle) và Revolver Bullet (trừ Execution Bullet) vào Utility Belt (BeltBagItem),
     /// đồng thời cho phép Revolver và M16A Rifle reload trực tiếp từ đạn/băng đạn nằm trong Utility Belt.
     /// </summary>
+    [HarmonyPatch]
     public static class UtilityBeltAmmoPatches
     {
         private class PendingBeltAmmo

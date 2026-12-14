@@ -8,6 +8,7 @@ namespace SonOfCompany_CustomPatches.Patches
     /// 50% cơ hội xuất hiện Casino khi land đến Company Building.
     /// Trạng thái có/không có Casino được reset mỗi khi hoàn thành Quota (dựa trên timesFulfilledQuota).
     /// </summary>
+    [HarmonyPatch]
     public static class CompanyCasinoPatches
     {
         private static int _lastCheckedQuota = -1;

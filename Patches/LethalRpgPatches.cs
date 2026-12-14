@@ -508,5 +508,99 @@ namespace SonOfCompany_CustomPatches.Patches
                 return true;
             }
         }
+
+        // ---------------------------------------------------------
+        // TEAM BUDGET: +50% OVERTIME BONUS (cùng với 50% Surplus từ config)
+        // ---------------------------------------------------------
+        [HarmonyPatch(typeof(TimeOfDay), "SyncNewProfitQuotaClientRpc")]
+        public static class TimeOfDay_SyncNewProfitQuota_OvertimeBudgetPatch
+        {
+            private static bool _searched = false;
+            private static PropertyInfo _teamBudgetProp;
+            private static FieldInfo _teamBudgetField;
+            private static MethodInfo _addTeamBudgetMethod;
+
+            private static void EnsureTeamBudgetMember()
+            {
+                if (_searched) return;
+                _searched = true;
+                try
+                {
+                    var flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+                    foreach (var t in typeof(RpgState).Assembly.GetTypes())
+                    {
+                        if (t == null) continue;
+                        foreach (var m in t.GetMethods(flags))
+                        {
+                            if ((m.Name.IndexOf("TeamBudget", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                 m.Name.IndexOf("AddBudget", StringComparison.OrdinalIgnoreCase) >= 0) &&
+                                m.GetParameters().Length == 1 &&
+                                m.GetParameters()[0].ParameterType == typeof(int))
+                            {
+                                _addTeamBudgetMethod = m;
+                                return;
+                            }
+                        }
+                        var prop = t.GetProperty("TeamBudget", flags);
+                        if (prop != null && prop.PropertyType == typeof(int) && prop.CanRead && prop.CanWrite)
+                        {
+                            _teamBudgetProp = prop;
+                            return;
+                        }
+                        var fld = t.GetField("TeamBudget", flags) ?? t.GetField("_teamBudget", flags) ?? t.GetField("teamBudget", flags);
+                        if (fld != null && fld.FieldType == typeof(int))
+                        {
+                            _teamBudgetField = fld;
+                            return;
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    CustomPatchesPlugin.Log.LogWarning($"[LethalRPG] Error locating TeamBudget member: {ex.Message}");
+                }
+            }
+
+            [HarmonyPostfix]
+            private static void Postfix(TimeOfDay __instance, int newProfitQuota, int overtimeBonus, int fulfilledQuota)
+            {
+                if (overtimeBonus <= 0) return;
+                if (__instance == null || !__instance.IsServer) return;
+
+                try
+                {
+                    int extraBudget = Mathf.RoundToInt(overtimeBonus * 0.5f);
+                    if (extraBudget <= 0) return;
+
+                    EnsureTeamBudgetMember();
+
+                    if (_addTeamBudgetMethod != null)
+                    {
+                        _addTeamBudgetMethod.Invoke(null, new object[] { extraBudget });
+                        CustomPatchesPlugin.Log.LogInfo($"[LethalRPG] Added +${extraBudget} (50% of ${overtimeBonus} overtime bonus) to Team Budget via {_addTeamBudgetMethod.DeclaringType?.Name}.{_addTeamBudgetMethod.Name}.");
+                    }
+                    else if (_teamBudgetProp != null)
+                    {
+                        int cur = (int)_teamBudgetProp.GetValue(null);
+                        _teamBudgetProp.SetValue(null, cur + extraBudget);
+                        CustomPatchesPlugin.Log.LogInfo($"[LethalRPG] Added +${extraBudget} (50% of ${overtimeBonus} overtime bonus) to TeamBudget ({cur} -> {cur + extraBudget}).");
+                    }
+                    else if (_teamBudgetField != null)
+                    {
+                        int cur = (int)_teamBudgetField.GetValue(null);
+                        _teamBudgetField.SetValue(null, cur + extraBudget);
+                        CustomPatchesPlugin.Log.LogInfo($"[LethalRPG] Added +${extraBudget} (50% of ${overtimeBonus} overtime bonus) to TeamBudget ({cur} -> {cur + extraBudget}).");
+                    }
+                    else
+                    {
+                        CustomPatchesPlugin.Log.LogWarning("[LethalRPG] Could not locate TeamBudget member in LethalRPG assembly.");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    CustomPatchesPlugin.Log.LogWarning($"[LethalRPG] Error adding 50% overtime bonus to Team Budget: {ex.Message}");
+                }
+            }
+        }
     }
 }

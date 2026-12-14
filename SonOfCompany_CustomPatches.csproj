@@ -6,48 +6,60 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>SonOfCompany_CustomPatches</AssemblyName>
     <RootNamespace>SonOfCompany_CustomPatches</RootNamespace>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+
+    <!-- Override these two paths if your game or Thunderstore/r2modman profile is in another folder -->
+    <LethalCompanyManaged Condition="'$(LethalCompanyManaged)' == ''">F:\Games\Lethal.Company.v81_ - Copy (2)\Lethal Company_Data\Managed</LethalCompanyManaged>
+    <BepInExDir Condition="'$(BepInExDir)' == ''">F:\Games\Lethal.Company.v81_ - Copy (2)\BepInEx</BepInExDir>
   </PropertyGroup>
 
+  <ItemDefinitionGroup>
+    <Reference>
+      <Private>false</Private>
+    </Reference>
+  </ItemDefinitionGroup>
+
   <ItemGroup>
-    <Reference Include="Assembly-CSharp" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\Lethal Company_Data\Managed\Assembly-CSharp.dll" />
-    <Reference Include="UnityEngine" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\Lethal Company_Data\Managed\UnityEngine.dll" />
-    <Reference Include="UnityEngine.CoreModule" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\Lethal Company_Data\Managed\UnityEngine.CoreModule.dll" />
-    <Reference Include="UnityEngine.PhysicsModule" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\Lethal Company_Data\Managed\UnityEngine.PhysicsModule.dll" />
-    <Reference Include="UnityEngine.AudioModule" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\Lethal Company_Data\Managed\UnityEngine.AudioModule.dll" />
-    <Reference Include="UnityEngine.AnimationModule" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\Lethal Company_Data\Managed\UnityEngine.AnimationModule.dll" />
-    <Reference Include="UnityEngine.UI" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\Lethal Company_Data\Managed\UnityEngine.UI.dll" />
-    <Reference Include="UnityEngine.UIModule" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\Lethal Company_Data\Managed\UnityEngine.UIModule.dll" />
-    <Reference Include="Unity.TextMeshPro" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\Lethal Company_Data\Managed\Unity.TextMeshPro.dll" />
-    <Reference Include="Unity.RenderPipelines.HighDefinition.Runtime" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\Lethal Company_Data\Managed\Unity.RenderPipelines.HighDefinition.Runtime.dll" />
-    <Reference Include="Unity.RenderPipelines.Core.Runtime" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\Lethal Company_Data\Managed\Unity.RenderPipelines.Core.Runtime.dll" />
-    <Reference Include="Unity.Netcode.Runtime" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\Lethal Company_Data\Managed\Unity.Netcode.Runtime.dll" />
-    <Reference Include="Unity.InputSystem" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\Lethal Company_Data\Managed\Unity.InputSystem.dll" />
-    <Reference Include="UnityEngine.InputLegacyModule" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\Lethal Company_Data\Managed\UnityEngine.InputLegacyModule.dll" />
-    <Reference Include="UnityEngine.UnityWebRequestModule" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\Lethal Company_Data\Managed\UnityEngine.UnityWebRequestModule.dll" />
-    <Reference Include="UnityEngine.UnityWebRequestAudioModule" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\Lethal Company_Data\Managed\UnityEngine.UnityWebRequestAudioModule.dll" />
-    
-    <Reference Include="BepInEx" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\BepInEx\core\BepInEx.dll" />
-    <Reference Include="0Harmony" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\BepInEx\core\0Harmony.dll" />
+    <Reference Include="Assembly-CSharp" HintPath="$(LethalCompanyManaged)\Assembly-CSharp.dll" />
+    <Reference Include="UnityEngine" HintPath="$(LethalCompanyManaged)\UnityEngine.dll" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(LethalCompanyManaged)\UnityEngine.CoreModule.dll" />
+    <Reference Include="UnityEngine.PhysicsModule" HintPath="$(LethalCompanyManaged)\UnityEngine.PhysicsModule.dll" />
+    <Reference Include="UnityEngine.AIModule" HintPath="$(LethalCompanyManaged)\UnityEngine.AIModule.dll" />
+    <Reference Include="UnityEngine.AudioModule" HintPath="$(LethalCompanyManaged)\UnityEngine.AudioModule.dll" />
+    <Reference Include="UnityEngine.AnimationModule" HintPath="$(LethalCompanyManaged)\UnityEngine.AnimationModule.dll" />
+    <Reference Include="UnityEngine.UI" HintPath="$(LethalCompanyManaged)\UnityEngine.UI.dll" />
+    <Reference Include="UnityEngine.UIModule" HintPath="$(LethalCompanyManaged)\UnityEngine.UIModule.dll" />
+    <Reference Include="Unity.TextMeshPro" HintPath="$(LethalCompanyManaged)\Unity.TextMeshPro.dll" />
+    <Reference Include="Unity.RenderPipelines.HighDefinition.Runtime" HintPath="$(LethalCompanyManaged)\Unity.RenderPipelines.HighDefinition.Runtime.dll" />
+    <Reference Include="Unity.RenderPipelines.Core.Runtime" HintPath="$(LethalCompanyManaged)\Unity.RenderPipelines.Core.Runtime.dll" />
+    <Reference Include="Unity.Netcode.Runtime" HintPath="$(LethalCompanyManaged)\Unity.Netcode.Runtime.dll" />
+    <Reference Include="Unity.InputSystem" HintPath="$(LethalCompanyManaged)\Unity.InputSystem.dll" />
+    <Reference Include="UnityEngine.InputLegacyModule" HintPath="$(LethalCompanyManaged)\UnityEngine.InputLegacyModule.dll" />
+    <Reference Include="UnityEngine.UnityWebRequestModule" HintPath="$(LethalCompanyManaged)\UnityEngine.UnityWebRequestModule.dll" />
+    <Reference Include="UnityEngine.UnityWebRequestAudioModule" HintPath="$(LethalCompanyManaged)\UnityEngine.UnityWebRequestAudioModule.dll" />
 
-    <Reference Include="LethalLib" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\BepInEx\plugins\Evaisa-LethalLib\LethalLib\LethalLib.dll" />
-    <Reference Include="LethalCompanyInputUtils" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\BepInEx\plugins\Rune580-LethalCompany_InputUtils\LethalCompanyInputUtils\LethalCompanyInputUtils.dll" />
-    <Reference Include="PiggyVarietyMod" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\BepInEx\plugins\DevEisia-PiggyVarietyModFixed\PiggyVarietyMod.dll" />
-    <Reference Include="LethalRPG" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\BepInEx\plugins\Cucumis-LethalRPG\LethalRPG.dll" />
-    <Reference Include="BetterStamina" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\BepInEx\plugins\FlipMods-BetterStamina\BetterStamina.dll" />
-    <Reference Include="SellBodies" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\BepInEx\plugins\Entity378-SellBodiesFixed\SellBodies\SellBodies.dll" />
-    <Reference Include="WeatherRegistry" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\BepInEx\plugins\mrov-WeatherRegistry\WeatherRegistry.dll" />
-    <Reference Include="Oxygen" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\BepInEx\plugins\consequential-Oxygen\Oxygen.dll" />
+    <Reference Include="BepInEx" HintPath="$(BepInExDir)\core\BepInEx.dll" />
+    <Reference Include="0Harmony" HintPath="$(BepInExDir)\core\0Harmony.dll" />
 
-    <Reference Include="EyeMonster" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\BepInEx\plugins\Y4NGZ313-Anomalies\EyeMonster.dll" />
-    <Reference Include="SimonSays" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\BepInEx\plugins\Y4NGZ313-Anomalies\SimonSays.dll" />
-    <Reference Include="Y4NGZBeetleBull" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\BepInEx\plugins\Y4NGZ313-Anomalies\Y4NGZBeetleBull.dll" />
-    <Reference Include="Y4NGZCreepyDoll" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\BepInEx\plugins\Y4NGZ313-Anomalies\Y4NGZCreepyDoll.dll" />
-    <Reference Include="Y4NGZCrookedChoir" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\BepInEx\plugins\Y4NGZ313-Anomalies\Y4NGZCrookedChoir.dll" />
-    <Reference Include="Y4NGZFlyingTV" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\BepInEx\plugins\Y4NGZ313-Anomalies\Y4NGZFlyingTV.dll" />
-    <Reference Include="Y4NGZHarmonic" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\BepInEx\plugins\Y4NGZ313-Anomalies\Y4NGZHarmonic.dll" />
-    <Reference Include="Y4NGZModer" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\BepInEx\plugins\Y4NGZ313-Anomalies\Y4NGZModer.dll" />
-    <Reference Include="Y4NGZPoltergeist" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\BepInEx\plugins\Y4NGZ313-Anomalies\Y4NGZPoltergeist.dll" />
-    <Reference Include="Y4NGZScissorsCreature" HintPath="F:\Games\Lethal.Company.v81_ - Copy (2)\BepInEx\plugins\Y4NGZ313-Anomalies\Y4NGZScissorsCreature.dll" />
+    <Reference Include="LethalLib" HintPath="$(BepInExDir)\plugins\Evaisa-LethalLib\LethalLib\LethalLib.dll" />
+    <Reference Include="LethalCompanyInputUtils" HintPath="$(BepInExDir)\plugins\Rune580-LethalCompany_InputUtils\LethalCompanyInputUtils\LethalCompanyInputUtils.dll" />
+    <Reference Include="PiggyVarietyMod" HintPath="$(BepInExDir)\plugins\DevEisia-PiggyVarietyModFixed\PiggyVarietyMod.dll" />
+    <Reference Include="LethalRPG" HintPath="$(BepInExDir)\plugins\Cucumis-LethalRPG\LethalRPG.dll" />
+    <Reference Include="BetterStamina" HintPath="$(BepInExDir)\plugins\FlipMods-BetterStamina\BetterStamina.dll" />
+    <Reference Include="SellBodies" HintPath="$(BepInExDir)\plugins\Entity378-SellBodiesFixed\SellBodies\SellBodies.dll" />
+    <Reference Include="WeatherRegistry" HintPath="$(BepInExDir)\plugins\mrov-WeatherRegistry\WeatherRegistry.dll" />
+    <Reference Include="Oxygen" HintPath="$(BepInExDir)\plugins\consequential-Oxygen\Oxygen.dll" />
+
+    <Reference Include="EyeMonster" HintPath="$(BepInExDir)\plugins\Y4NGZ313-Anomalies\EyeMonster.dll" />
+    <Reference Include="SimonSays" HintPath="$(BepInExDir)\plugins\Y4NGZ313-Anomalies\SimonSays.dll" />
+    <Reference Include="Y4NGZBeetleBull" HintPath="$(BepInExDir)\plugins\Y4NGZ313-Anomalies\Y4NGZBeetleBull.dll" />
+    <Reference Include="Y4NGZCreepyDoll" HintPath="$(BepInExDir)\plugins\Y4NGZ313-Anomalies\Y4NGZCreepyDoll.dll" />
+    <Reference Include="Y4NGZCrookedChoir" HintPath="$(BepInExDir)\plugins\Y4NGZ313-Anomalies\Y4NGZCrookedChoir.dll" />
+    <Reference Include="Y4NGZFlyingTV" HintPath="$(BepInExDir)\plugins\Y4NGZ313-Anomalies\Y4NGZFlyingTV.dll" />
+    <Reference Include="Y4NGZHarmonic" HintPath="$(BepInExDir)\plugins\Y4NGZ313-Anomalies\Y4NGZHarmonic.dll" />
+    <Reference Include="Y4NGZModer" HintPath="$(BepInExDir)\plugins\Y4NGZ313-Anomalies\Y4NGZModer.dll" />
+    <Reference Include="Y4NGZPoltergeist" HintPath="$(BepInExDir)\plugins\Y4NGZ313-Anomalies\Y4NGZPoltergeist.dll" />
+    <Reference Include="Y4NGZScissorsCreature" HintPath="$(BepInExDir)\plugins\Y4NGZ313-Anomalies\Y4NGZScissorsCreature.dll" />
   </ItemGroup>
 
 </Project>

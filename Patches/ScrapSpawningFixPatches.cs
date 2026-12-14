@@ -85,10 +85,23 @@ namespace SonOfCompany_CustomPatches.Patches
                     }
                 }
 
-                // Extra safety: if scrap items in the SPAWNED level are homogeneous
-                // (all same prefab name), log a warning. We can't re-randomize at this
-                // point because items are already instantiated — but the prefix + wrapper
-                // should have prevented the anomaly entirely.
+                // Extra safety: if totalScrapValueInLevel is 0 after SpawnScrapInLevel, recalculate from spawned scrap
+                if (__instance.totalScrapValueInLevel <= 0)
+                {
+                    int total = 0;
+                    foreach (var g in UnityEngine.Object.FindObjectsOfType<GrabbableObject>())
+                    {
+                        if (g != null && g.itemProperties != null && g.itemProperties.isScrap && !g.isInShipRoom && !g.isInElevator)
+                        {
+                            total += Mathf.Max(0, g.scrapValue);
+                        }
+                    }
+                    if (total > 0)
+                    {
+                        __instance.totalScrapValueInLevel = total;
+                        CustomPatchesPlugin.Log.LogInfo($"[ScrapFix] Recalculated totalScrapValueInLevel = ${total}.");
+                    }
+                }
             }
             catch (Exception ex)
             {

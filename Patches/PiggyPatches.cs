@@ -16,8 +16,8 @@ namespace SonOfCompany_CustomPatches.Patches
     {
         public bool isRouletteActive = false;
         public bool hasSpunThisCycle = false;
-        public int bulletChamberIndex = 0;   // Vị trí viên đạn duy nhất (0..5)
-        public int currentChamberIndex = 0;  // Vị trí búa đập hiện tại (0..5)
+        public int bulletChamberIndex = 0;   // Single bullet chamber position (0..5)
+        public int currentChamberIndex = 0;  // Current hammer position (0..5)
         public bool wasCylinderOpen = false;
 
         // Execution Revolver State
@@ -41,8 +41,17 @@ namespace SonOfCompany_CustomPatches.Patches
         }
     }
 
+    [HarmonyPatch]
     public static class PiggyPatches
     {
+        // Active shot context during ShootGun() so every hit entry point (including the last Execution Bullet
+        // and point-blank spherecasts) gets the exact weapon & execution flag.
+        private static GrabbableObject _activeShootingGun = null;
+        private static bool _activeShotIsExecution = false;
+        private static int _activeShotHitCount = 0;
+
+        public static bool IsExecutingInstantKillShot => _activeShotIsExecution;
+
         public static bool IsBrokenRevolver(GrabbableObject item)
         {
             if (item == null || item.itemProperties == null) return false;
@@ -73,7 +82,6 @@ namespace SonOfCompany_CustomPatches.Patches
             return false;
         }
 
-        // Helper: get ammosLoaded field via reflection
         private static FieldInfo _ammosLoadedField = null;
         private static FieldInfo GetAmmosLoadedField()
         {
@@ -93,7 +101,6 @@ namespace SonOfCompany_CustomPatches.Patches
             GetAmmosLoadedField()?.SetValue(r, value);
         }
 
-        // Helper: originalPlayerAnimator
         private static bool _origAnimFieldChecked = false;
         private static FieldInfo _origAnimField = null;
         private static FieldInfo GetOrigAnimField()
@@ -113,7 +120,6 @@ namespace SonOfCompany_CustomPatches.Patches
             return GetOrigAnimField()?.GetValue(null) as RuntimeAnimatorController;
         }
 
-        // Helper: get Rifle reload key string
         public static string GetRifleReloadKeyDisplay()
         {
             try
@@ -129,49 +135,52 @@ namespace SonOfCompany_CustomPatches.Patches
             return "R";
         }
 
+        private static void SyncPiggyBaseDamageFields()
+        {
+            try
+            {
+                PiggyVarietyMod.Plugin.rifleMonsterDamage = CustomPatchesPlugin.RifleHitDamage.Value;
+                PiggyVarietyMod.Plugin.revolverMaxMonsterDamage = CustomPatchesPlugin.RevolverHitDamage.Value;
+            }
+            catch { }
+        }
+
         // ---------------------------------------------------------
         // 1. REVOLVER [E] / [Q] INTERACTION HOOK
-        // Roulette trigger moved from [E] to [R]!
         // ---------------------------------------------------------
         [HarmonyPatch(typeof(RevolverItem), "ItemInteractLeftRight")]
         [HarmonyPrefix]
         private static bool RevolverItem_ItemInteractLeftRight_Prefix(RevolverItem __instance, bool right)
         {
             if (__instance == null) return true;
-            if (IsBrokenRevolver(__instance)) return false; // Broken Revolver has NO cylinder or interaction
+            if (IsBrokenRevolver(__instance)) return false;
             var state = GetRouletteState(__instance);
 
-            // !right (Q pressed): Mở / Đóng cylinder
             if (!right)
             {
                 if (state != null)
                 {
                     state.ResetRoulette();
                 }
-                return true; // Cho phép mở/đóng cylinder bình thường
+                return true;
             }
 
-            // right == true (E pressed):
             bool isCylinderOpen = false;
             if (__instance.gunAnimator != null)
             {
                 isCylinderOpen = __instance.gunAnimator.GetBool("Reloading");
             }
 
-            // KHI CYLINDER ĐANG ĐÓNG: Không reload (và roulette chuyển sang phím R)
             if (!isCylinderOpen && !__instance.isCylinderMoving)
             {
                 return false;
             }
 
-            // KHI CYLINDER ĐANG MỞ: Cho phép reload đạn
             return true;
         }
 
         // ---------------------------------------------------------
         // EXECUTION BULLET RELOAD FILTER
-        // Khi Revolver đang ở status Execution Revolver:
-        // CHỈ cho phép reload = Execution Bullet chứ không phải đạn thường!
         // ---------------------------------------------------------
         [HarmonyPatch(typeof(RevolverItem), "FindAmmoInInventory")]
         [HarmonyPrefix]
@@ -197,16 +206,15 @@ namespace SonOfCompany_CustomPatches.Patches
                     if (item != null && IsExecutionBullet(item))
                     {
                         __result = i;
-                        return false; // Tìm thấy Execution Bullet trong túi
+                        return false;
                     }
                 }
 
-                // Đang trong mode Execution Revolver nhưng không có Execution Bullet -> Chặn reload!
                 __result = -1;
                 return false;
             }
 
-            return true; // Chế độ thường: tìm ammo bình thường hoặc execution bullet
+            return true;
         }
 
         [HarmonyPatch(typeof(RevolverItem), "ReloadedGun")]
@@ -238,7 +246,7 @@ namespace SonOfCompany_CustomPatches.Patches
 
             state.isExecutionMode = true;
             state.executionBulletsCount++;
-            state.ResetRoulette(); // Không áp dụng Roulette khi đang ở status Execution Revolver
+            state.ResetRoulette();
             CustomPatchesPlugin.Log.LogInfo($"[Execution Revolver] Loaded Execution Bullet! Total loaded: {state.executionBulletsCount}. Status changed to Execution Revolver.");
         }
 
@@ -255,21 +263,36 @@ namespace SonOfCompany_CustomPatches.Patches
         // ---------------------------------------------------------
         [HarmonyPatch(typeof(RevolverItem), "ShootGun")]
         [HarmonyPrefix]
-        private static bool ShootGun_Prefix(RevolverItem __instance)
+        private static bool ShootGun_Prefix(RevolverItem __instance, out bool __state)
         {
+            __state = false;
+            SyncPiggyBaseDamageFields();
+
             if (__instance == null) return true;
-            if (IsBrokenRevolver(__instance)) return false; // Broken Revolver cannot shoot
+            if (IsBrokenRevolver(__instance)) return false;
 
             int ammo = GetAmmosLoaded(__instance);
             if (ammo <= 0 || __instance.isCylinderMoving)
                 return true;
 
             var state = GetRouletteState(__instance);
-            if (state == null) return true;
+            if (state == null)
+            {
+                _activeShootingGun = __instance;
+                _activeShotIsExecution = false;
+                _activeShotHitCount = 0;
+                __state = true;
+                return true;
+            }
 
-            // KHI LÀ EXECUTION REVOLVER: Bỏ qua hoàn toàn Roulette, bắn luôn!
             if (state.isExecutionMode)
             {
+                // Keep _activeShotIsExecution = true throughout ShootGun so even the final Execution Bullet triggers instant kill!
+                _activeShootingGun = __instance;
+                _activeShotIsExecution = true;
+                _activeShotHitCount = 0;
+                __state = true;
+
                 state.executionBulletsCount--;
                 CustomPatchesPlugin.Log.LogInfo($"[Execution Revolver] Fired Execution Bullet! Remaining in gun: {state.executionBulletsCount}.");
 
@@ -282,19 +305,20 @@ namespace SonOfCompany_CustomPatches.Patches
                 return true;
             }
 
-            // KHI LÀ ROULETTE BÌNH THƯỜNG:
             if (state.isRouletteActive)
             {
                 if (state.currentChamberIndex == state.bulletChamberIndex)
                 {
-                    // BANG! Trúng viên đạn!
                     CustomPatchesPlugin.Log.LogInfo($"[Roulette] BANG! Chamber {state.currentChamberIndex} hit bullet! Firing.");
                     state.isRouletteActive = false;
+                    _activeShootingGun = __instance;
+                    _activeShotIsExecution = false;
+                    _activeShotHitCount = 0;
+                    __state = true;
                     return true;
                 }
                 else
                 {
-                    // CLICK! Buồng đạn rỗng (không popup thông báo)
                     CustomPatchesPlugin.Log.LogInfo($"[Roulette] CLICK! Chamber {state.currentChamberIndex} was empty. Advancing chamber.");
                     state.currentChamberIndex = (state.currentChamberIndex + 1) % 6;
 
@@ -308,15 +332,98 @@ namespace SonOfCompany_CustomPatches.Patches
                             __instance.gunAudio.Play();
                     }
 
-                    return false; // Bỏ qua bắn: không tốn đạn, không tạo lửa, không gây sát thương
+                    return false;
                 }
             }
 
+            _activeShootingGun = __instance;
+            _activeShotIsExecution = false;
+            _activeShotHitCount = 0;
+            __state = true;
             return true;
         }
 
+        [HarmonyPatch(typeof(RevolverItem), "ShootGun")]
+        [HarmonyPostfix]
+        private static void ShootGun_Postfix(RevolverItem __instance, bool __state)
+        {
+            try
+            {
+                // Fix point-blank whiff when SphereCast starts inside an enemy collider (distance == 0f in PiggyVarietyMod)
+                if (__state && _activeShotHitCount == 0 && __instance != null)
+                {
+                    TryApplyPointBlankFallback(__instance.playerHeldBy,
+                        _activeShotIsExecution ? 999999 : CustomPatchesPlugin.RevolverHitDamage.Value);
+                }
+            }
+            catch { }
+            finally
+            {
+                _activeShootingGun = null;
+                _activeShotIsExecution = false;
+                _activeShotHitCount = 0;
+            }
+        }
+
+        [HarmonyPatch(typeof(M4Item), "ShootGun")]
+        [HarmonyPrefix]
+        private static void M4Item_ShootGun_Prefix(M4Item __instance)
+        {
+            SyncPiggyBaseDamageFields();
+            _activeShootingGun = __instance;
+            _activeShotIsExecution = false;
+            _activeShotHitCount = 0;
+        }
+
+        [HarmonyPatch(typeof(M4Item), "ShootGun")]
+        [HarmonyPostfix]
+        private static void M4Item_ShootGun_Postfix(M4Item __instance)
+        {
+            try
+            {
+                if (_activeShotHitCount == 0 && __instance != null)
+                {
+                    TryApplyPointBlankFallback(__instance.playerHeldBy, CustomPatchesPlugin.RifleHitDamage.Value);
+                }
+            }
+            catch { }
+            finally
+            {
+                _activeShootingGun = null;
+                _activeShotIsExecution = false;
+                _activeShotHitCount = 0;
+            }
+        }
+
+        private static void TryApplyPointBlankFallback(PlayerControllerB shooter, int damage)
+        {
+            if (shooter == null || StartOfRound.Instance == null || shooter != StartOfRound.Instance.localPlayerController)
+                return;
+            if (shooter.gameplayCamera == null)
+                return;
+
+            Vector3 camPos = shooter.gameplayCamera.transform.position;
+            Vector3 forward = shooter.gameplayCamera.transform.forward;
+            Collider[] cols = Physics.OverlapSphere(camPos + forward * 0.4f, 0.45f, 524288, QueryTriggerInteraction.Collide);
+            if (cols == null || cols.Length == 0) return;
+
+            for (int i = 0; i < cols.Length; i++)
+            {
+                if (cols[i] == null) continue;
+                var detect = cols[i].GetComponent<EnemyAICollisionDetect>();
+                if (detect == null || detect.mainScript == null) continue;
+                if (detect.mainScript.isEnemyDead && !_activeShotIsExecution) continue;
+
+                if (cols[i].TryGetComponent<IHittable>(out var hittable))
+                {
+                    hittable.Hit(damage, forward, shooter, true, -1);
+                    break;
+                }
+            }
+        }
+
         // ---------------------------------------------------------
-        // REVOLVER UPDATE - ROULETTE [R] KEY & SPEEDLOADER & TOOLTIPS
+        // REVOLVER UPDATE - ROULETTE [R] KEY & EXECUTION TOOLTIPS
         // ---------------------------------------------------------
         [HarmonyPatch(typeof(RevolverItem), "Update")]
         [HarmonyPostfix]
@@ -329,10 +436,7 @@ namespace SonOfCompany_CustomPatches.Patches
                 return;
 
             if (IsBrokenRevolver(__instance))
-            {
-                // Broken Revolver has no gun controls
                 return;
-            }
 
             var state = GetRouletteState(__instance);
             if (state == null) return;
@@ -343,12 +447,10 @@ namespace SonOfCompany_CustomPatches.Patches
                 isCylinderOpen = __instance.gunAnimator.GetBool("Reloading");
             }
 
-            // Khi mở cylinder: Reset Roulette
             if (isCylinderOpen && !state.wasCylinderOpen)
             {
                 state.ResetRoulette();
             }
-            // Khi vừa đóng cylinder lại: Cho phép bắt đầu chu kỳ spin mới
             if (!isCylinderOpen && state.wasCylinderOpen)
             {
                 state.hasSpunThisCycle = false;
@@ -357,21 +459,22 @@ namespace SonOfCompany_CustomPatches.Patches
 
             int ammo = GetAmmosLoaded(__instance);
 
-            // KHI CYLINDER ĐANG ĐÓNG: Nhấn [R] để kích hoạt Russian Roulette
             if (!isCylinderOpen && !__instance.isCylinderMoving)
             {
                 if (!state.isExecutionMode && ammo == 1 && !state.hasSpunThisCycle)
                 {
-                    if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.R))
+                    // Use Unity InputSystem Keyboard.current so we never trigger InvalidOperationException on active InputSystem!
+                    bool rPressed = UnityEngine.InputSystem.Keyboard.current != null &&
+                                    UnityEngine.InputSystem.Keyboard.current.rKey.wasPressedThisFrame;
+                    if (rPressed)
                     {
                         state.SpinRoulette();
                         RouletteAudioManager.PlaySpin(__instance.gunAudio);
-                        CustomPatchesPlugin.Log.LogInfo($"[Roulette] Cylinder spun on R key! Single bullet randomized to chamber {state.bulletChamberIndex}. (No tip displayed)");
+                        CustomPatchesPlugin.Log.LogInfo($"[Roulette] Cylinder spun on R key! Single bullet randomized to chamber {state.bulletChamberIndex}.");
                     }
                 }
             }
 
-            // Cập nhật tooltip cho Execution Revolver
             if (state.isExecutionMode && HUDManager.Instance != null && HUDManager.Instance.controlTipLines != null)
             {
                 HUDManager.Instance.ChangeControlTip(0, $"Shoot : [LMB] [Execution Revolver: {state.executionBulletsCount}]");
@@ -440,13 +543,9 @@ namespace SonOfCompany_CustomPatches.Patches
                 {
                     float factor = GetMarksmanFactor(__instance.playerHeldBy);
                     if (factor > 0.05f && factor < 0.999f)
-                    {
                         PiggyVarietyMod.Plugin.revolverReloadSpeed = 1.0f / factor;
-                    }
                     else
-                    {
                         PiggyVarietyMod.Plugin.revolverReloadSpeed = 1.0f;
-                    }
                 }
                 catch { }
             }
@@ -463,57 +562,107 @@ namespace SonOfCompany_CustomPatches.Patches
                 {
                     float factor = GetMarksmanFactor(__instance.playerHeldBy);
                     if (factor > 0.05f && factor < 0.999f)
-                    {
                         PiggyVarietyMod.Plugin.rifleReloadSpeed = 1.0f / factor;
-                    }
                     else
-                    {
                         PiggyVarietyMod.Plugin.rifleReloadSpeed = 1.0f;
-                    }
                 }
                 catch { }
             }
         }
 
         // ---------------------------------------------------------
-        // 4. DAMAGE REBALANCING & EXECUTION INSTANT KILL
+        // 4. DISTANCE-INDEPENDENT WEAPON DAMAGE & EXECUTION INSTANT KILL
         // ---------------------------------------------------------
-        private static int _revolverDmgStep = 0;
-        private static int _rifleDmgStep = 0;
+        // IMPORTANT: EnemyAI.HitEnemy is virtual and overridden by almost every monster subclass
+        // (each subtracting enemyHP -= force from its own by-value parameter!).
+        // Therefore we MUST intercept at the non-virtual entry points EnemyAICollisionDetect.Hit AND
+        // EnemyAI.HitEnemyOnLocalClient (before HitEnemyServerRpc / virtual dispatch) in addition to EnemyAI.HitEnemy!
+
+        private static GrabbableObject ResolveHeldWeapon(PlayerControllerB player)
+        {
+            if (_activeShootingGun != null)
+                return _activeShootingGun;
+
+            if (player == null) return null;
+            if (player.currentlyHeldObjectServer != null)
+                return player.currentlyHeldObjectServer;
+
+            if (player.ItemSlots != null && player.currentItemSlot >= 0 && player.currentItemSlot < player.ItemSlots.Length)
+                return player.ItemSlots[player.currentItemSlot];
+
+            return null;
+        }
+
+        private static void ExecuteMonsterInstantKill(EnemyAI enemy)
+        {
+            if (enemy == null) return;
+            CustomPatchesPlugin.Log.LogInfo($"[Execution Revolver] INSTANT DEATH executed on {enemy.enemyType?.enemyName ?? enemy.name}!");
+            enemy.enemyHP = 0;
+            enemy.isEnemyDead = true;
+            try { enemy.KillEnemyOnOwnerClient(false); } catch { }
+            try { enemy.KillEnemyServerRpc(false); } catch { }
+            try { enemy.KillEnemy(false); } catch { }
+        }
+
+        private static bool TryOverrideWeaponForce(PlayerControllerB playerWhoHit, EnemyAI targetEnemy, ref int force)
+        {
+            GrabbableObject held = ResolveHeldWeapon(playerWhoHit);
+            if (held == null) return false;
+
+            if (held is RevolverItem revolver && !IsBrokenRevolver(revolver))
+            {
+                var state = GetRouletteState(revolver);
+                if (_activeShotIsExecution || (state != null && state.isExecutionMode))
+                {
+                    force = 999999;
+                    ExecuteMonsterInstantKill(targetEnemy);
+                    return true;
+                }
+
+                force = CustomPatchesPlugin.RevolverHitDamage.Value; // Always 5 regardless of distance
+                return true;
+            }
+
+            if (held is M4Item || held.GetType().Name == "M4Item")
+            {
+                force = CustomPatchesPlugin.RifleHitDamage.Value; // Always 2 regardless of distance
+                return true;
+            }
+
+            return false;
+        }
+
+        [HarmonyPatch(typeof(EnemyAICollisionDetect), "Hit")]
+        [HarmonyPrefix]
+        [HarmonyPriority(Priority.First)]
+        private static void EnemyAICollisionDetect_Hit_Prefix(EnemyAICollisionDetect __instance, ref int force, PlayerControllerB playerWhoHit)
+        {
+            if (_activeShootingGun != null)
+            {
+                _activeShotHitCount++;
+            }
+            TryOverrideWeaponForce(playerWhoHit, __instance != null ? __instance.mainScript : null, ref force);
+        }
+
+        [HarmonyPatch(typeof(EnemyAI), "HitEnemyOnLocalClient")]
+        [HarmonyPrefix]
+        [HarmonyPriority(Priority.First)]
+        private static void EnemyAI_HitEnemyOnLocalClient_Prefix(EnemyAI __instance, ref int force, PlayerControllerB playerWhoHit)
+        {
+            if (_activeShootingGun != null && _activeShotHitCount == 0)
+            {
+                _activeShotHitCount++;
+            }
+            TryOverrideWeaponForce(playerWhoHit, __instance, ref force);
+        }
 
         [HarmonyPatch(typeof(EnemyAI), "HitEnemy")]
         [HarmonyPrefix]
+        [HarmonyPriority(Priority.First)]
         private static void EnemyAI_HitEnemy_Weapons(EnemyAI __instance, ref int force, PlayerControllerB playerWhoHit)
         {
-            if (__instance == null || playerWhoHit == null || playerWhoHit.currentlyHeldObjectServer == null) return;
-
-            var held = playerWhoHit.currentlyHeldObjectServer;
-
-            if (held is RevolverItem revolver)
-            {
-                var state = GetRouletteState(revolver);
-                if (state != null && state.isExecutionMode)
-                {
-                    // EXECUTION REVOLVER: INSTANT DEATH CHO MỌI MONSTER (BAO GỒM TẤT CẢ IMMORTAL MONSTERS)
-                    CustomPatchesPlugin.Log.LogInfo($"[Execution Revolver] INSTANT DEATH executed on {__instance.enemyType?.enemyName ?? __instance.name}!");
-                    __instance.enemyHP = 0;
-                    __instance.isEnemyDead = true;
-                    force = 999999;
-                    try { __instance.KillEnemyOnOwnerClient(false); } catch { }
-                    try { __instance.KillEnemyServerRpc(false); } catch { }
-                    try { __instance.KillEnemy(false); } catch { }
-                    return;
-                }
-
-                // Revolver thường: Trung bình 4.25
-                _revolverDmgStep = (_revolverDmgStep + 1) % 4;
-                force = (_revolverDmgStep == 0) ? 5 : 4;
-            }
-            else if (held is M4Item || held.GetType().Name == "M4Item")
-            {
-                _rifleDmgStep = (_rifleDmgStep + 1) % 4;
-                force = (_rifleDmgStep == 0) ? 2 : 1;
-            }
+            if (__instance == null) return;
+            TryOverrideWeaponForce(playerWhoHit, __instance, ref force);
         }
 
         [HarmonyPatch(typeof(PlayerControllerB), "DamagePlayer")]
@@ -522,16 +671,21 @@ namespace SonOfCompany_CustomPatches.Patches
         {
             if (causeOfDeath == (CauseOfDeath)7) // Gun shot
             {
-                PlayerControllerB shooter = StartOfRound.Instance?.allPlayerScripts != null ?
-                    Array.Find(StartOfRound.Instance.allPlayerScripts, p => p != null && !p.isPlayerDead && (p.currentlyHeldObjectServer is RevolverItem || p.currentlyHeldObjectServer?.GetType().Name == "M4Item")) : null;
-
-                if (shooter != null && shooter.currentlyHeldObjectServer != null)
+                GrabbableObject gun = _activeShootingGun;
+                if (gun == null && StartOfRound.Instance?.allPlayerScripts != null)
                 {
-                    if (shooter.currentlyHeldObjectServer is RevolverItem)
+                    PlayerControllerB shooter = Array.Find(StartOfRound.Instance.allPlayerScripts,
+                        p => p != null && !p.isPlayerDead && (p.currentlyHeldObjectServer is RevolverItem || p.currentlyHeldObjectServer?.GetType().Name == "M4Item"));
+                    gun = shooter?.currentlyHeldObjectServer;
+                }
+
+                if (gun != null)
+                {
+                    if (gun is RevolverItem)
                     {
                         damageNumber = 90; // Flat 90 HP damage
                     }
-                    else if (shooter.currentlyHeldObjectServer is M4Item || shooter.currentlyHeldObjectServer.GetType().Name == "M4Item")
+                    else if (gun is M4Item || gun.GetType().Name == "M4Item")
                     {
                         damageNumber = 30; // Flat 30 HP damage
                     }

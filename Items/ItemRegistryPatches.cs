@@ -15,7 +15,7 @@ namespace SonOfCompany_CustomPatches.Items
         public static Item ShotgunShellItemRef { get; private set; }
         public static Item BrokenRevolverItemRef { get; private set; }
 
-        private static bool _registered = false;
+        private static int _lastPatchedTerminalId = 0;
 
         // =====================================================================
         // FIX #1a: LoadNewNode Prefix — patch PUBLIC method gọi TextPostProcess.
@@ -39,6 +39,65 @@ namespace SonOfCompany_CustomPatches.Items
                 if (hasStoreText)
                 {
                     CustomPatchesPlugin.Log.LogInfo($"[ItemRegistry] LoadNewNode STORE PAGE: items={itemCount}, vehicles={vehicleCount}, needed={needed}, salesLen={currentLen}");
+                }
+
+                // Sync unlockable request node itemCost with its confirm node itemCost (e.g. Magic sphere shows 0 but confirm charges 140)
+                if (node != null && node.shipUnlockableID >= 0 && node.itemCost == 0)
+                {
+                    int realCost = GetUnlockableRealCost(node);
+                    if (realCost > 0)
+                    {
+                        node.itemCost = realCost;
+                    }
+                }
+
+                // Sync buyable item & vehicle request/confirm node prices with buyableItemsList/buyableVehicles
+                if (node != null && node.buyItemIndex >= 0 && __instance.buyableItemsList != null && node.buyItemIndex < __instance.buyableItemsList.Length)
+                {
+                    var item = __instance.buyableItemsList[node.buyItemIndex];
+                    if (item != null)
+                    {
+                        int sale = (__instance.itemSalesPercentages != null && node.buyItemIndex < __instance.itemSalesPercentages.Length)
+                            ? __instance.itemSalesPercentages[node.buyItemIndex]
+                            : 100;
+                        int realUnitCost = Mathf.RoundToInt(item.creditsWorth * (sale / 100f));
+                        node.itemCost = realUnitCost;
+                        if (node.terminalOptions != null)
+                        {
+                            foreach (var opt in node.terminalOptions)
+                            {
+                                if (opt != null && opt.result != null)
+                                {
+                                    opt.result.buyItemIndex = node.buyItemIndex;
+                                    opt.result.itemCost = realUnitCost;
+                                }
+                            }
+                        }
+                    }
+                }
+                else if (node != null && node.buyVehicleIndex >= 0 && __instance.buyableVehicles != null && node.buyVehicleIndex < __instance.buyableVehicles.Length)
+                {
+                    var veh = __instance.buyableVehicles[node.buyVehicleIndex];
+                    if (veh != null)
+                    {
+                        int saleIdx = __instance.buyableItemsList.Length + node.buyVehicleIndex;
+                        int sale = (__instance.itemSalesPercentages != null && saleIdx < __instance.itemSalesPercentages.Length)
+                            ? __instance.itemSalesPercentages[saleIdx]
+                            : 100;
+                        int realUnitCost = Mathf.RoundToInt(veh.creditsWorth * (sale / 100f));
+                        node.itemCost = realUnitCost;
+                        if (node.terminalOptions != null)
+                        {
+                            foreach (var opt in node.terminalOptions)
+                            {
+                                if (opt != null && opt.result != null)
+                                {
+                                    opt.result.buyVehicleIndex = node.buyVehicleIndex;
+                                    opt.result.itemCost = realUnitCost;
+                                }
+                            }
+                        }
+                    }
                 }
 
                 if (__instance.itemSalesPercentages == null || currentLen < needed)
@@ -122,6 +181,38 @@ namespace SonOfCompany_CustomPatches.Items
                     __instance.currentText = __instance.currentText.Replace("[buyableVehiclesList]", sb.ToString().TrimEnd());
                 }
 
+                // Place Ship Inventory under SHIP UPGRADES: instead of vehicles
+                if (__instance.currentText.Contains("SHIP UPGRADES:") &&
+                    __instance.currentText.IndexOf("ship inventory", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    StartOfRound.Instance != null && StartOfRound.Instance.unlockablesList != null)
+                {
+                    foreach (var u in StartOfRound.Instance.unlockablesList.unlockables)
+                    {
+                        if (u == null || string.IsNullOrEmpty(u.unlockableName)) continue;
+                        if (u.unlockableName.IndexOf("ship inventory", StringComparison.OrdinalIgnoreCase) >= 0
+                            && !u.alreadyUnlocked && !u.hasBeenUnlockedByPlayer)
+                        {
+                            int cost = 2500;
+                            if (__instance.terminalNodes != null && __instance.terminalNodes.allKeywords != null)
+                            {
+                                foreach (var kw in __instance.terminalNodes.allKeywords)
+                                {
+                                    if (kw != null && kw.word != null && kw.word.Equals("ship inventory", StringComparison.OrdinalIgnoreCase) && kw.specialKeywordResult != null)
+                                    {
+                                        cost = kw.specialKeywordResult.itemCost;
+                                        break;
+                                    }
+                                }
+                            }
+                            __instance.currentText = __instance.currentText.Replace(
+                                "SHIP UPGRADES:",
+                                $"SHIP UPGRADES:\n* {u.unlockableName}  //  Price: ${cost}"
+                            );
+                            break;
+                        }
+                    }
+                }
+
                 if (hasUnlockables)
                 {
                     var sb = new System.Text.StringBuilder();
@@ -136,7 +227,9 @@ namespace SonOfCompany_CustomPatches.Items
                             if (id < 0 || id >= unlockables.Count) continue;
                             var u = unlockables[id];
                             if (u == null || u.alreadyUnlocked || u.hasBeenUnlockedByPlayer) continue;
-                            sb.AppendLine($"* {u.unlockableName}  //  Price: ${decorNode.itemCost}");
+                            int cost = GetUnlockableRealCost(decorNode);
+                            if (decorNode.itemCost == 0 && cost > 0) decorNode.itemCost = cost;
+                            sb.AppendLine($"* {u.unlockableName}  //  Price: ${cost}");
                         }
                     }
                     __instance.currentText = __instance.currentText.Replace("[unlockablesSelectionList]", sb.ToString().TrimEnd());
@@ -152,6 +245,23 @@ namespace SonOfCompany_CustomPatches.Items
             {
                 CustomPatchesPlugin.Log.LogWarning($"[ItemRegistry] LoadNewNode_FixStoreDisplay error: {ex.Message}");
             }
+        }
+
+        private static int GetUnlockableRealCost(TerminalNode decorNode)
+        {
+            if (decorNode == null) return 0;
+            if (decorNode.itemCost > 0) return decorNode.itemCost;
+            if (decorNode.terminalOptions != null)
+            {
+                foreach (var opt in decorNode.terminalOptions)
+                {
+                    if (opt != null && opt.result != null && opt.result.itemCost > 0)
+                    {
+                        return opt.result.itemCost;
+                    }
+                }
+            }
+            return decorNode.itemCost;
         }
 
         // =====================================================================
@@ -292,8 +402,8 @@ namespace SonOfCompany_CustomPatches.Items
         [HarmonyPostfix]
         private static void Terminal_Start_Postfix(Terminal __instance)
         {
-            if (__instance == null || _registered) return;
-            _registered = true;
+            if (__instance == null || __instance.GetInstanceID() == _lastPatchedTerminalId) return;
+            _lastPatchedTerminalId = __instance.GetInstanceID();
 
             try
             {
@@ -381,6 +491,11 @@ namespace SonOfCompany_CustomPatches.Items
                 {
                     CustomPatchesPlugin.Log.LogError($"[ItemRegistry] Failed to create Execution Bullet item: {ex}");
                 }
+            }
+
+            if (ExecutionBulletItemRef != null && !buyables.Contains(ExecutionBulletItemRef))
+            {
+                buyables.Add(ExecutionBulletItemRef);
             }
 
             // Tìm Shell Item để đảm bảo drop dưới dạng scrap sau này
@@ -733,12 +848,44 @@ namespace SonOfCompany_CustomPatches.Items
                                 scanNode.maxRange = 13;
                             }
 
-                            var grabbable = BrokenRevolverItemRef.spawnPrefab.GetComponent<GrabbableObject>();
-                            if (grabbable != null)
+                            var oldGrabbable = BrokenRevolverItemRef.spawnPrefab.GetComponent<GrabbableObject>();
+                            if (oldGrabbable != null && !(oldGrabbable is BrokenRevolverItem))
                             {
-                                grabbable.itemProperties = BrokenRevolverItemRef;
-                                grabbable.customGrabTooltip = "Pick up Broken Revolver : [E]";
+                                var brokenComp = BrokenRevolverItemRef.spawnPrefab.AddComponent<BrokenRevolverItem>();
+                                brokenComp.grabbable = true;
+                                brokenComp.grabbableToEnemies = oldGrabbable.grabbableToEnemies;
+                                brokenComp.mainObjectRenderer = oldGrabbable.mainObjectRenderer;
+                                brokenComp.propColliders = oldGrabbable.propColliders;
+                                brokenComp.floorYRot = oldGrabbable.floorYRot;
+                                brokenComp.useCooldown = 0.5f;
+                                brokenComp.itemProperties = BrokenRevolverItemRef;
+                                brokenComp.customGrabTooltip = "Pick up Broken Revolver : [E]";
+                                UnityEngine.Object.DestroyImmediate(oldGrabbable, true);
                             }
+                            else if (oldGrabbable != null)
+                            {
+                                oldGrabbable.itemProperties = BrokenRevolverItemRef;
+                                oldGrabbable.customGrabTooltip = "Pick up Broken Revolver : [E]";
+                            }
+
+                            // Register prefab with NetworkManager if not already registered
+                            try
+                            {
+                                var netObj = BrokenRevolverItemRef.spawnPrefab.GetComponent<Unity.Netcode.NetworkObject>();
+                                if (netObj != null && Unity.Netcode.NetworkManager.Singleton != null)
+                                {
+                                    bool alreadyReg = false;
+                                    foreach (var np in Unity.Netcode.NetworkManager.Singleton.NetworkConfig.Prefabs.Prefabs)
+                                    {
+                                        if (np.Prefab == BrokenRevolverItemRef.spawnPrefab) { alreadyReg = true; break; }
+                                    }
+                                    if (!alreadyReg)
+                                    {
+                                        Unity.Netcode.NetworkManager.Singleton.AddNetworkPrefab(BrokenRevolverItemRef.spawnPrefab);
+                                    }
+                                }
+                            }
+                            catch { }
                         }
                         CustomPatchesPlugin.Log.LogInfo("[ItemRegistry] Created Broken Revolver scrap item (value $31 - $91).");
                     }

@@ -1,5 +1,7 @@
 bin/
 obj/
+compiled_dlls/
 .vs/
-
-SonOfCompany_CustomPatches_v1.4.0.zip
+*.dll
+*.pdb
+*.zip

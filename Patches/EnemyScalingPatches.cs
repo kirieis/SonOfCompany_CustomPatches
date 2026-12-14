@@ -4,6 +4,7 @@ using UnityEngine;
 
 namespace SonOfCompany_CustomPatches.Patches
 {
+    [HarmonyPatch]
     public static class EnemyScalingPatches
     {
         private static int _lastAppliedScrapBoost = 0;

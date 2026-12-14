@@ -5,6 +5,7 @@ using UnityEngine;
 
 namespace SonOfCompany_CustomPatches.Patches
 {
+    [HarmonyPatch]
     public static class MemoryLeakFixes
     {
         // Chỉ chạy dọn dẹp bộ nhớ (garbage collection & unload unused assets) khi ship cất cánh rời khỏi moon

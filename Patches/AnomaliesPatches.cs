@@ -6,6 +6,7 @@ using Y4NGZBeetleBull.AI;
 
 namespace SonOfCompany_CustomPatches.Patches
 {
+    [HarmonyPatch]
     public static class AnomaliesPatches
     {
         // ---------------------------------------------------------
@@ -35,13 +36,14 @@ namespace SonOfCompany_CustomPatches.Patches
         {
             if (__instance == null) return;
 
-            __instance.enemyHP = 12;
+            __instance.enemyHP = CustomPatchesPlugin.BeetleBullHP.Value;
 
             try
             {
                 var cfg = AccessTools.Field(typeof(Y4NGZBeetleBull.Plugin), "ModConfig")?.GetValue(null);
                 if (cfg != null)
                 {
+                    SetConfigValue(cfg, "Health", CustomPatchesPlugin.BeetleBullHP.Value);
                     SetConfigValue(cfg, "MaxCount", 4);
                     SetConfigValue(cfg, "RamDamage", 90);
                     SetConfigValue(cfg, "WalkSpeed", 1.76f);
@@ -116,6 +118,7 @@ namespace SonOfCompany_CustomPatches.Patches
         private static bool EnemyAI_HitEnemy_Prefix(EnemyAI __instance, ref int force, PlayerControllerB playerWhoHit)
         {
             if (__instance == null) return true;
+            if (PiggyPatches.IsExecutingInstantKillShot) return true; // Execution Bullet kills all monsters including immortals
 
             string typeName = __instance.GetType().FullName ?? "";
 
@@ -138,6 +141,7 @@ namespace SonOfCompany_CustomPatches.Patches
         private static bool EnemyAI_KillEnemy_Prefix(EnemyAI __instance)
         {
             if (__instance == null) return true;
+            if (PiggyPatches.IsExecutingInstantKillShot) return true; // Execution Bullet kills all monsters including immortals
 
             string typeName = __instance.GetType().FullName ?? "";
             if (typeName.Contains("PoltergeistAI") || __instance is Y4NGZPoltergeist.AI.PoltergeistAI ||
