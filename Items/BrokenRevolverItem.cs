@@ -32,9 +32,11 @@ namespace SonOfCompany_CustomPatches.Items
         {
             if (IsOwner && HUDManager.Instance != null)
             {
+                // Passing holdingItem: true already populates line 0 with "Drop <itemName> : [G]".
+                // Pass an empty array so no extra lines or duplicate Drop tip appear.
                 HUDManager.Instance.ClearControlTips();
                 HUDManager.Instance.ChangeControlTipMultiple(
-                    new string[] { "Drop Broken Revolver : [G]" },
+                    System.Array.Empty<string>(),
                     holdingItem: true,
                     itemProperties
                 );

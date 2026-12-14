@@ -833,6 +833,7 @@ namespace SonOfCompany_CustomPatches.Items
                         BrokenRevolverItemRef.creditsWorth = 0;
                         BrokenRevolverItemRef.requiresBattery = false;
                         BrokenRevolverItemRef.batteryUsage = 0f;
+                        BrokenRevolverItemRef.toolTips = Array.Empty<string>();
 
                         if (BrokenRevolverItemRef.spawnPrefab != null)
                         {
